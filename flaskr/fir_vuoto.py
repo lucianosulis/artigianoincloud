@@ -41,7 +41,7 @@ def index():
             verify=True) 
         if response.status_code != 202:
             flash("Errore. Codice restituito dal RENTRY: " + str(response.status_code) + " - " + response.reason)
-            return render_template('rentri/index.html')
+            return render_template('fir_vuoto/index.html')
         data = response.json()
         #print(data)
         tr_id = data["transazione_id"]
@@ -56,7 +56,7 @@ def index():
         #print(response) 
         if response.status_code != 200:
             flash("Errore. Codice restituito dal RENTRY: " + str(response.status_code) + " - " + response.reason)
-            return render_template('rentri/index.html')
+            return render_template('fir_vuoto/index.html')
         data = response.json()
         numero_fir = data.get("esito").get("numero_fir")
         progressivo = data.get("esito").get("progressivo")
@@ -76,7 +76,7 @@ def index():
             #print("TEXT:", response.text)
             #print("HEADERS:", response.headers)
             flash("Errore. Codice restituito dal RENTRY: " + str(response.status_code) + " - " + response.reason)
-            return render_template('rentri/index.html')
+            return render_template('fir_vuoto/index.html')
         # Estrai i dati dalla risposta JSON
         data = response.json()
         nome_file = data.get("nome_file")
@@ -87,7 +87,7 @@ def index():
         # Controllo di sicurezza
         if not content_base64:
             flash("Errore: contenuto PDF mancante.")
-            return render_template('rentri/index.html')
+            return render_template('fir_vuoto/index.html')
         # Decodifica da Base64 a bytes
         file_bytes = base64.b64decode(content_base64)
         # Percorso di salvataggio (es. in una cartella 'downloads' nel progetto Flask)
@@ -283,11 +283,11 @@ def index():
 
         flash(f"FIR {numero_fir} generato con successo.")
         return send_from_directory(path, nome_file, as_attachment=True)
-    return render_template('rentri/index.html')
+    return render_template('fir_vuoto/index.html')
 
 def authorize(method):
     current_app.config.from_file("config.json", load=json.load)
-    path_cert = current_app.config["RENTRI_PATH_CERT"]
+    path_cert = current_app.config["RENTRI_CERT_PATH"]
     cert_file = current_app.config["RENTRI_CERT_FILE"]
     key_file = current_app.config["RENTRI_KEY_FILE"]
     api_audience = current_app.config["RENTRI_API_AUDIENCE"]

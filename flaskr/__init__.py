@@ -202,8 +202,8 @@ def create_app(test_config=None):
     app.add_url_rule('/cal_order_invoice', endpoint='show_cal')
 
 # register blueprint "rentry"
-    from . import rentri
-    app.register_blueprint(rentri.bp)
+    from . import fir_vuoto
+    app.register_blueprint(fir_vuoto.bp)
     app.add_url_rule('/rentri', endpoint='index')
 
 # register blueprint "rel_tag_tool_type"
@@ -224,6 +224,10 @@ def create_app(test_config=None):
 # register blueprint "api"
     from . import api
     app.register_blueprint(api.bp)
+
+# register blueprint "anagrafica_comuni"
+    from . import anagrafica_comuni
+    app.register_blueprint(anagrafica_comuni.bp)
 
 # register blueprint "power_off"
     from . import power_off

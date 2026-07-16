@@ -1,3 +1,7 @@
+Release 3.10
+Aggiunto il FIR digitale, per ora con credenziali fisse su Luciano Sulis e col suo dispositivo 
+per l'autorizzazione alla firma digitale Rentri. 
+
 Release 3.9
 Ulteriore modifica delle logiche di export_timesheet.py. Introdotto nella tabella people 
 il nuovo campo periodo_gg_paga (W=settimana, M=mese). Rinominato il campo gg_week_available

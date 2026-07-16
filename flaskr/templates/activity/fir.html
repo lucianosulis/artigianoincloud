@@ -63,7 +63,7 @@
             <label for="trailer_id">Rimorchio</label>
           </td>
           <td>
-            <SELECT style="width: 100%;" id="trailer_id" name="trailer_id" required>
+            <SELECT style="width: 100%;" id="trailer_id" name="trailer_id">
               <option value="" disabled selected>Seleziona...</option>
               {% for trailer in anag_trailers %} 
                   <OPTION value={{trailer.tool_id}}>{{trailer.tool_name}}</option>
@@ -72,7 +72,11 @@
           </td>
         </tr>
         <tr>
-          <td><label for="driver_name">Cognome e nome conducente</label></td>
+          <td><label for="driver_surname">Cognome conducente</label></td>
+          <td><input style="width: 100%;" name="driver_surname" id="driver_surname" type="text" value="{{ request.form['driver_surname'] }}" required></td>
+        </tr>
+        <tr>  
+          <td><label for="driver_name">Nome conducente</label></td>
           <td><input style="width: 100%;" name="driver_name" id="driver_name" type="text" value="{{ request.form['driver_name'] }}" required></td>
         </tr>
         <tr>
@@ -86,8 +90,15 @@
       </tbody>
     </table>
     <br>
-    <input type="submit" value="Genera FIR">
-    <input class="action" style="height:30px; width:160px" type="button" onclick="goBack()" value="Indietro">
+    <button type="submit" name="action" value="genera_fir_analogico" style="height: 30px; width: 180px;">
+      Genera FIR analogico
+    </button>
+    <br>
+    <button type="submit" name="action" value="genera_fir_digitale" style="height: 30px; width: 180px;">
+        Genera FIR digitale
+    </button>
+    <br>
+    <input class="action" style="height:30px; width:180px" type="button" onclick="goBack()" value="Indietro">
     <input name="goback" id="goback" value="{{ url_for('activity.index') }}" hidden>
   </form>
   <script>

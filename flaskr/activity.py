@@ -10,6 +10,7 @@ from flaskr.db import get_db
 from datetime import date
 from datetime import datetime
 from flaskr.fir import create_analog_fir
+from flaskr.fir import create_digital_fir
 import os
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
@@ -527,12 +528,14 @@ def fir(id):
     act = get_act(id)
     site = get_site(id)
     site_desc = site['site_desc']
+    site_city = site['city']
     anag_waste_storages = get_anag_waste_storages()
     fir_date = act['end']
     anag_tractors = get_anag_tractors()
     anag_trailers = get_anag_trailers()
 
     if request.method == 'POST':
+        azione = request.form.get('action')
         fir_date_object = datetime.strptime(request.form['fir_date'], "%Y-%m-%d")
         fir_date = fir_date_object.strftime("%d/%m/%Y")
         waste_storage_id = request.form.get('waste_storage_id')
@@ -542,48 +545,88 @@ def fir(id):
         tractor = get_tool(tractor_id)
         trailer = get_tool(trailer_id)
         site_desc = request.form['site_desc']
-        weight = request.form['weight']
+        weight = float(request.form['weight'])
         prod_denom = "PRONTOGIARDINI S.R.L."
         prod_address = "Via San Cassiano 1 - 24030 Mapello (BG)"
         prod_cf = "04721650168"
         prod_iscr_n = "MI85294"
-        prod_iscr_type = "Aut. integrata ambientale"
+        prod_iscr_type = "RecProcSemplificata"
         dest_denom = waste_storage['company_name']
         dest_address = waste_storage['dest_address']
+        dest_istat_code = waste_storage['istat_code']
         dest_cf = waste_storage['codice_fiscale']
         dest_act = waste_storage['codice_attivita']
+        print(f"dest_act: {dest_act}")
         dest_auth_n = waste_storage['n_autorizzazione']
         dest_auth_type = waste_storage['tipo_autorizzazione']
         trasp_denom = "PRONTOGIARDINI S.R.L."
         trasp_cf = "04721650168"
         trasp_iscr_n = "MI85294"
         license_plate_tractor = tractor['license_plate']
-        license_plate_trailer = trailer['license_plate']
+        if trailer is not None:
+            license_plate_trailer = trailer.get('license_plate', '')
+        else:
+            license_plate_trailer = ''
         driver_name = request.form['driver_name']
+        driver_surname = request.form['driver_surname']
         transp_date_object = datetime.strptime(request.form['transp_date'], "%Y-%m-%d")
         transp_date = transp_date_object.strftime("%d/%m/%Y")
         transp_time = request.form['transp_time']
         
         error = None
 
-        if (not fir_date) or (not waste_storage_id) or (not site_desc) or (not weight) or (not tractor_id) or (not trailer_id):
+        if (not fir_date) or (not waste_storage_id) or (not site_desc) or (not weight) or (not tractor_id):
             error = 'Compila tutti i campi obbligatori.'
 
         if error is not None:
-            flash(error)
+            flash(error,'error')
         else:
-            path,nome_file = create_analog_fir(
+            if azione == 'genera_fir_analogico':
+                path,nome_file, msg, category = create_analog_fir(
                 fir_date,prod_denom,prod_address,prod_cf, 
                 prod_iscr_n,prod_iscr_type,site_desc,dest_denom,dest_address,dest_cf,dest_act,dest_auth_n, 
                 dest_auth_type,trasp_denom,trasp_cf,trasp_iscr_n,weight, 
-                license_plate_tractor,license_plate_trailer,driver_name,transp_date,transp_time)
+                license_plate_tractor,license_plate_trailer,driver_name, driver_surname,transp_date,transp_time)
+                #flash(msg, category)
+                #return send_from_directory(path, nome_file, as_attachment=True)
+            else:
+                path,nome_file, msg, category = create_digital_fir(
+                fir_date,prod_denom,prod_address,prod_cf, 
+                prod_iscr_n,prod_iscr_type,site_desc,site_city,dest_denom,dest_address,dest_istat_code,dest_cf,dest_act,dest_auth_n, 
+                dest_auth_type,trasp_denom,trasp_cf,trasp_iscr_n,weight, 
+                license_plate_tractor,license_plate_trailer,driver_name, driver_surname,transp_date,transp_time)
+        
+                # === SBLOCCO DEBUG DIMENSIONE SESSIONE ===
+                '''print("--- VERIFICA CONTENUTO SESSIONE ---")
+                for key, value in list(session.items()):
+                    print(f"Chiave: {key} -> Dimensione: {len(str(value))} byte")'''
+                # === RISOLUZIONE COOKIE TOO LARGE: SVUOTA I FLASH ACCUMULATI ===
+                if '_flashes' in session:
+                    # Stampiamo i messaggi vecchi in console per non perderli in fase di debug
+                    #print("Svuotamento Flash pesanti accumulati:", session['_flashes'])
+                    session.pop('_flashes', None)
+                flash(msg,category)
+                #return send_from_directory(path, nome_file, as_attachment=True)
 
-            return send_from_directory(path, nome_file, as_attachment=True)
-            #return redirect(url_for('activity.index'))
-
+                # Se la generazione è andata a buon fine e non ci sono errori RENTRI
+            if category != 'error':
+                # Salviamo le informazioni di download in sessione
+                session['trigger_download'] = url_for('activity.scarica_pdf_effettivo', nome_file=nome_file)
+                flash(msg, category)
+                # Reindirizziamo l'utente alla stessa pagina (o a quella che preferisci, es. index)
+                return redirect(url_for('activity.index'))
+            else:
+                return redirect(url_for('activity.index'))
+            
     return render_template('activity/fir.html', fir_date=fir_date, site_desc=site_desc, 
                            anag_waste_storages=anag_waste_storages, anag_tractors=anag_tractors, anag_trailers=anag_trailers)
 
+@bp.route('/activity/scarica_pdf_effettivo/<nome_file>')
+@login_required
+def scarica_pdf_effettivo(nome_file):
+    current_app.config.from_file("config.json", load=json.load)
+    path = current_app.config["WS_PATH"]
+    return send_from_directory(path, nome_file, as_attachment=True)
 
 @bp.route('/activity/<int:id>/delete', methods=('POST',))
 @login_required
@@ -880,7 +923,7 @@ def get_site(id):
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT CONCAT(s.city, " - ",s.address) AS site_desc'
+        'SELECT CONCAT(s.city, " - ",s.address) AS site_desc, s.city '
         ' FROM activity a'
         ' INNER JOIN site s ON s.id = a.site_id'
         ' WHERE a.id = %s',
@@ -934,7 +977,7 @@ def get_waste_storage(id):
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id,company_name,CONCAT(address," - ",zip_code," - ",city) AS dest_address,' 
+        'SELECT id,company_name,CONCAT(address," - ",zip_code," - ",city) AS dest_address,istat_code,' 
         'codice_fiscale,codice_attivita,n_autorizzazione,tipo_autorizzazione '
         ' FROM waste_storage WHERE id=%s',
         (id,)
@@ -946,10 +989,12 @@ def get_anag_tractors():
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id AS tool_id, CONCAT(brand," ",model," ",license_plate," ",serial_number) AS tool_name '
-        ' FROM tool  WHERE (tool_type_id=10 OR tool_type_id=12 OR tool_type_id=15) '
-        ' AND discontinued=0 ' 
-        ' ORDER BY tool_name'
+        '''SELECT t.id AS tool_id, CONCAT(t.brand," ",t.model," ",t.license_plate," ",t.serial_number) AS tool_name 
+         FROM tool t 
+         inner join tool_type tt on t.tool_type_id = tt.id 
+         WHERE (tt.code="AUTOC" OR tt.code="TRATT" OR tt.code="AUTOC") 
+         AND t.discontinued=0 
+         ORDER BY tool_name'''
     )
     anag_tractors=cursor.fetchall()
     return anag_tractors
@@ -958,10 +1003,12 @@ def get_anag_trailers():
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id AS tool_id, CONCAT(brand," ",model," ",license_plate," ",serial_number) AS tool_name '
-        ' FROM tool  WHERE (tool_type_id=13 OR tool_type_id=14) ' 
-        ' AND discontinued=0 '
-        ' ORDER BY tool_name'
+        '''SELECT t.id AS tool_id, CONCAT(t.brand," ",t.model," ",t.license_plate," ",t.serial_number) AS tool_name 
+         FROM tool t 
+         inner join tool_type tt on t.tool_type_id = tt.id 
+         WHERE tt.code="RIMOR"
+         AND t.discontinued=0 
+         ORDER BY tool_name'''
     )
     anag_trailers=cursor.fetchall()
     return anag_trailers
