@@ -623,7 +623,7 @@ def get_anag_people():
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id, CONCAT(surname," ",name) AS name FROM people WHERE cessato=0 '
+        'SELECT id, CONCAT(surname," ",name) AS name FROM people WHERE cessato=0 and team=1'
         ' ORDER BY name ASC'
     )
     anag_people=cursor.fetchall()

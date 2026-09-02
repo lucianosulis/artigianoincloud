@@ -3,7 +3,8 @@ import re
 import json
 import collections
 from datetime import datetime, timedelta
-
+import calendar
+ 
 from flask import (
     Blueprint, flash, g, redirect, render_template, request, session, url_for, request, jsonify, current_app
 )
@@ -39,7 +40,7 @@ def show_cal():
     #print(events_rows)
     cursor.execute('select distinct date from team')
     dates = cursor.fetchall()
-    for riga in dates:
+    for riga in dates: 
         data = riga["date"]
         cursor.execute('SELECT p.id as id, %s AS date, CONCAT(p.surname," ",p.name) AS name, "0" AS planned '
                         ' FROM people p WHERE id NOT IN ( '
@@ -48,9 +49,28 @@ def show_cal():
                         ' left join team te on r.team_id = te.id '
                         ' where te.date = %s ) '
                         ' and id not in (select p.id from people p inner join timesheet t on p.id = t.people_id where date = %s and t.act_type_id > 1 and t.ore_lav >= 7 ) '
-                        ' and p.cessato=0 and (p.type="D") ',
-                        (data,data, data)
+                        ' and p.cessato=0 and (p.type="D") and (p.team=1)'
+                        ,
+                        (data,data,data)
                         )
+        result_set = cursor.fetchall()
+        events_rows.extend(result_set)
+        year = data.year
+        month = data.month
+        day = data.day
+        week_day = calendar.weekday(year,month,day) #lunedì 0, martedì 1, ecc.
+        parametro = f"%{week_day}%"
+        cursor.execute('SELECT p.id as id, %s AS date, CONCAT(p.surname," ",p.name) AS name, "0" AS planned '
+                                ' FROM people p WHERE id NOT IN ( '
+                                ' select p.id  from people p '
+                                ' left JOIN rel_team_people r ON p.id = r.people_id '
+                                ' left join team te on r.team_id = te.id '
+                                ' where te.date = %s ) '
+                                ' and id not in (select p.id from people p inner join timesheet t on p.id = t.people_id where date = %s and t.act_type_id > 1 and t.ore_lav >= 7 ) '
+                                ' and p.cessato=0 and (p.type="P" or p.type="O") '
+                                ' and p.gg_week_available LIKE %s',
+                                (data,data,data,parametro)
+                                )
         result_set = cursor.fetchall()
         events_rows.extend(result_set)
 
@@ -63,7 +83,7 @@ def show_cal():
                         '    left JOIN rel_team_people r ON p.id = r.people_id '
                         '    left join team te on r.team_id = te.id '
                         '    where te.date = %s ) ' 
-                        ' and p.cessato=0 and (p.type="P" or p.type="C") ',
+                        ' and p.cessato=0 and (p.type="C") ',
                         (data,data,data,data)
                         )
         result_set = cursor.fetchall()

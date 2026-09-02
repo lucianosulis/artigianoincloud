@@ -78,6 +78,7 @@ def create():
         name = request.form.get('name')
         cessato = request.form.get('cessato')
         overtime = request.form.get('overtime')
+        team = request.form.get('team')
         parttime = request.form.get('parttime',0)
         type = request.form.get('type')
         user_id = request.form.get('user_id',None)
@@ -114,9 +115,9 @@ def create():
             db = get_db()
             cursor = db.cursor(dictionary=True)
             cursor.execute(
-                'INSERT INTO people (surname, name, cessato, overtime, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga)'
-                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
-                (surname, name, cessato, overtime, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga)
+                'INSERT INTO people (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga)'
+                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+                (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga)
             )
             db.commit()
             cursor.execute('SELECT LAST_INSERT_ID() AS last_insert')
@@ -136,6 +137,7 @@ def create():
 @login_required
 def update(id):
     people = get_people(id)
+    print(f"people['team']: {people['team']}")
     userList = get_userList()
     people_types = get_people_type()
     if people['type'] in ("P", "O"):
@@ -157,6 +159,7 @@ def update(id):
         cessato = request.form.get('cessato')
         parttime = request.form.get('parttime')
         overtime = request.form.get('overtime')
+        team = request.form.get('team')
         type = request.form.get('type')
         user_id = request.form.get('user_id',None)
         if not user_id:
@@ -195,9 +198,9 @@ def update(id):
             db = get_db()
             cursor = db.cursor(dictionary=True)
             cursor.execute(
-                'UPDATE people SET surname = %s, name = %s, cessato = %s, overtime = %s, type = %s, user_id = %s, gg_paga = %s, gg_week_available = %s, parttime =  %s, periodo_gg_paga = %s'
+                'UPDATE people SET surname = %s, name = %s, cessato = %s, overtime = %s, team = %s, type = %s, user_id = %s, gg_paga = %s, gg_week_available = %s, parttime =  %s, periodo_gg_paga = %s'
                 ' WHERE id = %s',
-                (surname, name, cessato, overtime, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga, id)
+                (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga, id)
             )
             db.commit()
             print(f"gg_week_available: {gg_week_available}")
@@ -241,7 +244,7 @@ def get_people(id):
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id, surname, name, cessato, overtime, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga ' 
+        'SELECT id, surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga ' 
         ' FROM people'
         ' WHERE id = %s',
         (id,)

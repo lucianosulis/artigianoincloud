@@ -128,7 +128,7 @@ def index():
 @bp.route('/maintenance/create', methods=('GET', 'POST'))
 @login_required
 def create():
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER" :
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("maintenance.index"))
@@ -169,7 +169,7 @@ def create():
 @bp.route('/maintenance/<sel_date>/create_from_cal', methods=('GET', 'POST'))
 @login_required
 def create_from_cal(sel_date):
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER":
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("maintenance.index"))
@@ -210,7 +210,7 @@ def create_from_cal(sel_date):
 @bp.route('/maintenance/<int:id>/update', methods=('GET', 'POST'))
 @login_required
 def update(id):
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER":
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("maintenance.index"))
@@ -255,7 +255,7 @@ def update(id):
 @bp.route('/maintenance/<int:id>/download_file', methods=('POST',))
 @login_required
 def download_file(id):
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER":
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("maintenance.index"))
@@ -279,7 +279,7 @@ def download_file(id):
 @bp.route('/maintenance/<int:id>/duplicate', methods=('GET', 'POST'))
 @login_required
 def duplicate(id):
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER":
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("maintenance.index"))
@@ -324,7 +324,7 @@ def duplicate(id):
 @bp.route('/maintenance/<int:id>/delete', methods=('POST',))
 @login_required
 def delete(id):
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER":
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("maintenance.index"))
@@ -341,7 +341,7 @@ def detail(id):
     maintenance = get_maintenance(id) 
     show_calendar = session["show_calendar"]
     if request.method == 'POST':
-        if g.role != "ADMIN":
+        if g.role != "ADMIN" and g.role != "TEAM_LEADER":
             error = 'Non sei autorizzato a questa funzione.'
             flash(error)
             return redirect(url_for("maintenance.index"))

@@ -87,6 +87,18 @@
                   {% if people['overtime']|string == '1' %}checked{% endif %}>
         </td>
       </tr>
+      <tr>
+        <td>
+          <label for="radio5">Squadra No</label>
+          <input name="team" id="radio5" type="radio" value="0" disabled
+                {% if people['team']|string == '0' %}checked{% endif %}>
+        </td>
+        <td>
+            <label for="radio6">Squadra Sì</label>
+            <input name="team" id="radio6" type="radio" value="1" disabled
+                  {% if people['team']|string == '1' or not people['team'] %}checked{% endif %}>
+        </td>
+      </tr>
     </table>
   <table>
     <tr>

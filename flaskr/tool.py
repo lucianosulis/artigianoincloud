@@ -13,7 +13,7 @@ bp = Blueprint('tool', __name__)
 @login_required
 def index():
     session["activity_first_page"] = 'Y'
-    if g.role != "ADMIN":
+    if g.role != "ADMIN" and g.role != "TEAM_LEADER":
          error = 'Non sei autorizzato a questa funzione.'
          flash(error)
          return redirect(url_for("calendar.show_cal"))

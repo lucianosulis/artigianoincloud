@@ -1,3 +1,7 @@
+Release 3.11
+Il ruolo TEAM_LEADER può gestire ore le manutenzioni e l'anagrafica mezzi.
+Corretta la logica del calendario squadre per mostrare i collaboratori P e O non ancora impiegati.
+
 Release 3.10
 Aggiunto il FIR digitale, per ora con credenziali fisse su Luciano Sulis e col suo dispositivo 
 per l'autorizzazione alla firma digitale Rentri. 

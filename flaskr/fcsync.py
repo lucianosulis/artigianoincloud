@@ -239,7 +239,7 @@ class Oauth:
                     current_year = datetime.today().year 
                     active_year = session.get("active_year",current_year)
                     filtro = f"date >= '{active_year}-01-01' and date <= '{active_year}-12-31'"
-                    print(f"Filtro ordini: {filtro}")
+                    print(f"Filtro proforma: {filtro}")
                     #filtro = "date >= '2026-01-01' and date <= '2026-12-31'"
                     #Il codice seguente era per le fatture ma non è più in uso
                     '''invoices = documents_api_instance.list_issued_documents(company_id=first_company_id,type="invoice",page=1, fieldset = 'detailed',q=filtro)
@@ -263,6 +263,7 @@ class Oauth:
 
                     proformas = documents_api_instance.list_issued_documents(company_id=first_company_id,type="proforma",page=1, fieldset = 'detailed',q=filtro)
                     last_page = proformas.last_page
+                    print(f"proformas.total: {proformas.total}")
                     new_proforma = 0
                     updated_proforma = 0
                     i=0
@@ -271,11 +272,11 @@ class Oauth:
                         i = i + 1
                         proformas = documents_api_instance.list_issued_documents(company_id=first_company_id,type="proforma",page=i, fieldset = 'detailed',q=filtro)
                         for doc in proformas.data:
-                            #print(f"doc.number: {doc.number} - {doc.entity.name} - {doc.id}")
+                            print(f"doc.number: {doc.number} - {doc.entity.name} - {doc.id}")
                             count_query = ('SELECT COUNT(*) AS count FROM revenue WHERE doc_id = %s' )
                             cursor.execute(count_query,(doc.id,))
                             rowCount = cursor.fetchone()['count']
-                            #print(f"rowCount: {rowCount}")
+                            print(f"rowCount: {rowCount}")
                             if rowCount == 0:
                                 cursor.execute(
                                     'INSERT INTO revenue (order_id,customer_id,comp_start,comp_end,amount_net,amount_vat,amount_gross,type,customer_name,number,date,doc_id,object,updated_at,year)'
