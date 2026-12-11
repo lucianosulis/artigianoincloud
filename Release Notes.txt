@@ -1,6 +1,12 @@
+Release 3.12
+Nella tabella act_type aggiunto il record per Infortunio (I).
+Aggiornato solo export_timesheet.py. Il resto è già dinamico.
+
 Release 3.11
 Il ruolo TEAM_LEADER può gestire ore le manutenzioni e l'anagrafica mezzi.
 Corretta la logica del calendario squadre per mostrare i collaboratori P e O non ancora impiegati.
+Aggiunto campo team in tabella people per indicare se un dipendente può essere inserito n una squadra o no
+(es. un impiegata non può essere inserita in squadra).
 
 Release 3.10
 Aggiunto il FIR digitale, per ora con credenziali fisse su Luciano Sulis e col suo dispositivo 

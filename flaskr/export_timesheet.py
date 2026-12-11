@@ -135,7 +135,7 @@ def index():
                     #print("p_type: " + people['p_type'])
                     cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
                     cell.font = font3
-                    ws.merge_cells('A' + str(i) + ':A' + str(i+9))
+                    ws.merge_cells('A' + str(i) + ':A' + str(i+10))
                     
                     periodo_gg_paga = people['periodo_gg_paga']
                     gg_paga = people['gg_paga']
@@ -189,6 +189,7 @@ def index():
                         ore_M = 0
                         ore_CISOA = 0
                         ore_CP = 0
+                        ore_I = 0
             
                         k = 0
                         while k < len(code_arr):
@@ -210,9 +211,12 @@ def index():
                                 ore_CISOA = ore_CISOA + float(ore_arr[k])
                             if code_arr[k] == "CP":
                                 ore_CP = ore_CP + float(ore_arr[k])
+                            if code_arr[k] == "I":
+                                ore_I = ore_I + float(ore_arr[k])
+                
                             k = k + 1
                         
-                        ore_NOLAV = ore_FE + ore_PR + ore_PNR + ore_M + ore_CISOA + ore_CP
+                        ore_NOLAV = ore_FE + ore_PR + ore_PNR + ore_M + ore_CISOA + ore_CP + ore_I
                         ore_STD_NETTE = ore_STD - ore_NOLAV
                         ore_DIFF1 = ore_NOTT_TOT - ore_STD_NETTE
                         if ore_DIFF1 >= 0:
@@ -302,6 +306,12 @@ def index():
                             c.font = font6
                             c = ws.cell(row=row + 9, column=34, value="=SUM(C"+str(row+9)+":AG"+str(row+9)+")")
                             c.font = font6
+                        if ore_I > 0:
+                            c = ws.cell(row=row + 10, column=col, value=ore_I) 
+                            c = ws.cell(row=row + 10, column=2, value="I") 
+                            c.font = font6
+                            c = ws.cell(row=row + 10, column=34, value="=SUM(C"+str(row+10)+":AG"+str(row+10)+")")
+                            c.font = font6
                         
                         col_letter = get_column_letter(col)
                         ws.column_dimensions[col_letter].width = 4
@@ -328,7 +338,7 @@ def index():
                                     c = ws.cell(row=row_index, column=day + 2)
                                     c.fill = PatternFill(start_color="FF0000", end_color="FF0000", fill_type="solid") #rosso    
                     
-                    i = i + 10
+                    i = i + 11
             n = 3
             while n <= last_month_day + 2:
                 dayNum = n - 2 
