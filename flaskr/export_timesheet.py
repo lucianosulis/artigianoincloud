@@ -158,6 +158,7 @@ def index():
                         dayNumPrev = dayNum
 
                         row = i
+                        print(f"row {row}")
                         col = 2 + dayNum
                         ore_arr = ts_record['ore'].split(";")
                         code_arr = ts_record['short_code'].split(";")
@@ -319,25 +320,24 @@ def index():
                         if people['type'] == "D" and week_day <= 4 and not isHoliday(year,month,dayNum):  #Controllo ore sui dipendenti
                             ore_check =  ore_ORD + ore_NOTT + ore_NOLAV
                             if ore_check != ore_STD:
-                                for row_index in range(row, row + 9):
+                                for row_index in range(row, row + 10):
                                     c = ws.cell(row=row_index, column=col) 
                                     c.fill = PatternFill(start_color="FF0000", end_color="FF0000", fill_type="solid") #rosso
 
                     for day in range(1, last_month_day + 1): 
                         flag = True
-                        for row_index in range(row, row + 9):
+                        for row_index in range(row, row + 11):
                             c =  ws.cell(row=row_index, column=day + 2)
                             if c.value != None:
                                 flag = False
-                                #print("c.value: " + str(c.value) + " - " + str(flag))
-                        #print("flag: " + str(flag))
+                                
                         week_day = calendar.weekday(year,month,day)
                         if flag: #Tutte le celle di un giorno vuote (per una persona)
                            if people['type'] == "D" and week_day <= 4 and not isHoliday(year,month,day):  #Controllo ore dipendenti
-                                for row_index in range(row, row + 9):
+                                for row_index in range(row, row + 11):
                                     c = ws.cell(row=row_index, column=day + 2)
                                     c.fill = PatternFill(start_color="FF0000", end_color="FF0000", fill_type="solid") #rosso    
-                    
+                                    
                     i = i + 11
             n = 3
             while n <= last_month_day + 2:

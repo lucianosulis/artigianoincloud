@@ -1,3 +1,6 @@
+Release 3.13
+Corretto bug in export_timesheet.py per non marcare in rosso i giorni di infortunio.
+
 Release 3.12
 Nella tabella act_type aggiunto il record per Infortunio (I).
 Aggiornato solo export_timesheet.py. Il resto è già dinamico.
