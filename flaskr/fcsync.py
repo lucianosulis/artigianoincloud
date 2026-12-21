@@ -233,35 +233,55 @@ class Oauth:
                          flash(error)
                 
                 elif session["fc_call_type"] == "fc_sync_revenues":    
-                    #Inizio scarico proforma
+                    #Inizio scarico da Fatture in Cloud
                     db = get_db()
                     cursor = db.cursor(dictionary=True)
                     current_year = datetime.today().year 
                     active_year = session.get("active_year",current_year)
                     filtro = f"date >= '{active_year}-01-01' and date <= '{active_year}-12-31'"
-                    print(f"Filtro proforma: {filtro}")
-                    #filtro = "date >= '2026-01-01' and date <= '2026-12-31'"
-                    #Il codice seguente era per le fatture ma non è più in uso
-                    '''invoices = documents_api_instance.list_issued_documents(company_id=first_company_id,type="invoice",page=1, fieldset = 'detailed',q=filtro)
+                    #filtro = "date >= '2026-12-01' and date <= '2026-12-31'"
+                    print(f"Filtro: {filtro}")
+                                        
+                    invoices = documents_api_instance.list_issued_documents(company_id=first_company_id,type="invoice",page=1, fieldset = 'detailed',q=filtro)
                     last_page = invoices.last_page
-                    total_invoice = 0
-                    total_proforma = 0
+                    new_doc = 0
+                    updated_doc = 0
                     i=0
                     while i < last_page:
                         i = i + 1
                         invoices = documents_api_instance.list_issued_documents(company_id=first_company_id,type="invoice",page=i, fieldset = 'detailed',q=filtro)
                         
-                        for invoice in invoices.data:
-                            print(f"invoice.entity.id: {invoice.entity.id}")
-                            cursor.execute(
-                                'INSERT INTO revenue (order_id,customer_id,comp_start,comp_end,amount_net,amount_vat,amount_gross,type)'
-                                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
-                                (None,invoice.entity.id,None,None,invoice.amount_net,invoice.amount_vat,invoice.amount_gross, "invoice")
-                                    )
-                            db.commit()
-                            total_invoice = total_invoice + 1'''
+                        for doc in invoices.data:
+                            print(f"doc.entity: {doc.entity.id}  - {doc.entity.name} - doc.id: {doc.id} - doc.number: {doc.number}")
+                            count_query = ('SELECT COUNT(*) AS count FROM revenue WHERE doc_id = %s' )
+                            cursor.execute(count_query,(doc.id,))
+                            rowCount = cursor.fetchone()['count']
+                            print(f"rowCount: {rowCount}")
+                            if rowCount == 0:
+                                print(f"{doc.entity.id},{doc.amount_net},{doc.amount_vat},{doc.amount_gross},{doc.entity.name},{doc.number},{doc.var_date},{doc.id},{doc.visible_subject},{doc.updated_at},{doc.year}")
+                                cursor.execute(
+                                    #'INSERT INTO revenue (order_id,customer_id,comp_start,comp_end,amount_net,amount_vat,amount_gross,type)'
+                                    'INSERT INTO revenue (order_id,customer_id,comp_start,comp_end,amount_net,amount_vat,amount_gross,type,customer_name,number,date,doc_id,object,updated_at,year)'
+                                    ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+                                        (None,doc.entity.id,None,None,doc.amount_net,doc.amount_vat,doc.amount_gross, "invoice",doc.entity.name,doc.number,doc.var_date,doc.id,doc.visible_subject,doc.updated_at,doc.year))
+                                db.commit()
+                                new_doc = new_doc + 1
+                            else:
+                                cursor.execute('select updated_at from revenue where doc_id = %s',(doc.id,))
+                                updated_at = cursor.fetchone()['updated_at']
+                                fc_updated_at = datetime.strptime(doc.updated_at, '%Y-%m-%d %H:%M:%S')
+                                print(f"updated_at: {updated_at}")
+                                if fc_updated_at > updated_at:
+                                    cursor.execute(
+                                        'UPDATE revenue SET customer_id=%s,amount_net=%s,amount_vat=%s,amount_gross=%s,customer_name=%s,number=%s,date=%s,object=%s,updated_at=%s '
+                                        'WHERE doc_id=%s'
+                                        ,(doc.entity.id,doc.amount_net,doc.amount_vat,doc.amount_gross,doc.entity.name,doc.number,doc.var_date,doc.visible_subject,doc.updated_at,doc.id))
+                                db.commit()
+                                updated_doc = updated_doc + 1
+                    print(f"Dati da Fatture in Cloud - Documenti nuovi: {new_doc} - Documenti aggiornati: {updated_doc}")
+                    flash(f"Dati da Fatture in Cloud - Documenti nuovi: {new_doc} - Documenti aggiornati: {updated_doc}")    
 
-                    proformas = documents_api_instance.list_issued_documents(company_id=first_company_id,type="proforma",page=1, fieldset = 'detailed',q=filtro)
+                    '''proformas = documents_api_instance.list_issued_documents(company_id=first_company_id,type="proforma",page=1, fieldset = 'detailed',q=filtro)
                     last_page = proformas.last_page
                     print(f"proformas.total: {proformas.total}")
                     new_proforma = 0
@@ -294,9 +314,9 @@ class Oauth:
                                         'WHERE doc_id=%s'
                                         ,(doc.entity.id,doc.amount_net,doc.amount_vat,doc.amount_gross,doc.entity.name,doc.number,doc.var_date,doc.visible_subject,doc.updated_at,doc.id))
                                     updated_proforma = updated_proforma + 1
-                        db.commit()
+                        db.commit()'''
                         #Il codice seguente controllova se la proforma era pagata. Non più in uso.
-                        '''# Controlliamo se esiste una lista pagamenti e se almeno il primo pagamento è 'paid'
+                    '''# Controlliamo se esiste una lista pagamenti e se almeno il primo pagamento è 'paid'
                             if doc.payments_list:
                                 p = doc.payments_list[0] 
                                 if p.status == IssuedDocumentStatus.PAID:
@@ -305,9 +325,8 @@ class Oauth:
                     total_proforma = len(proforma_saldate)
                     #for proforma in proforma_saldate:
                     #    total_proforma = total_proforma + 1  '''    
-                    
-                    flash(f"Dati da Fatture in Cloud - Documenti nuovi: {new_proforma} - Documenti aggiornati: {updated_proforma}")                    
-                                
+                    #flash(f"Dati da Fatture in Cloud - Documenti nuovi: {new_proforma} - Documenti aggiornati: {updated_proforma}")                                
+                
                 elif session["fc_call_type"] == "fc_new_order": 
                     print("Creo nuovo ordine spot con seguente attività")
                     customer_id = session["customer_id"]

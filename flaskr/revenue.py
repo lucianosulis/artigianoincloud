@@ -94,9 +94,9 @@ def index():
     pagination = Pagination(page=page, per_page=per_page, total=total, 
                             css_framework='bootstrap4')
 
-    final_query = ('''SELECT r.id, r.number, DATE_FORMAT(r.date,"%d/%m/%y") AS date, r.object, r.amount_net, DATE_FORMAT(r.comp_start,"%d/%m/%y") AS comp_start, DATE_FORMAT(r.comp_end,"%d/%m/%y") AS comp_end, c.full_name AS customer,
+    final_query = ('''SELECT r.id, r.number, DATE_FORMAT(r.date,"%d/%m/%y") AS date, r.object, r.amount_net, r.amount_vat, r.amount_gross, DATE_FORMAT(r.comp_start,"%d/%m/%y") AS comp_start, DATE_FORMAT(r.comp_end,"%d/%m/%y") AS comp_end, c.full_name AS customer,
                  o.description AS order_desc, o.order_type AS order_type
-                 FROM revenue r
+                 FROM revenue r 
                  LEFT JOIN p_order o ON r.order_id = o.id
 			     LEFT JOIN customer c ON r.customer_id = c.id''' +
              searchStr +
@@ -226,7 +226,7 @@ def get_revenue(id):
     cursor = db.cursor(dictionary=True)
     cursor.execute(
         '''SELECT r.id, r.object, r.number, r.date, r.order_id, o.description AS order_desc,
-        r.customer_id,r.customer_name, r.amount_net,r.type,
+        r.customer_id,r.customer_name, r.amount_net, r.amount_vat, r.amount_gross, r.type,
         r.comp_start, r.comp_end
         FROM revenue r 
         LEFT JOIN p_order o ON r.order_id = o.id 
