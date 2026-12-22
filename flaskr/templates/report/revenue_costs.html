@@ -1,0 +1,248 @@
+{% extends 'base.html' %}
+
+{% macro eur(v) -%}
+  {%- if v is not none and v != 0 -%}
+    {{ "{:,.2f}".format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro num(v) -%}
+  {%- if v is not none and v != 0 -%}
+    {{ "{:,.2f}".format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro perc(v) -%}
+  {%- if v is not none -%}{{ "{:.1f}".format(v * 100).replace(".", ",") }}%{%- endif -%}
+{%- endmacro %}
+
+{% macro flags(t) -%}
+  {%- if t.missing %}<span class="rc-flag" title="Tariffe o costi materiale mancanti: costi sottostimati">&#9888;</span>{% endif -%}
+  {%- if t.comp_missing %}<span class="rc-flag" title="Competenza non impostata: usato il range del report">&#128197;</span>{% endif -%}
+  {%- if t.shared %}<span class="rc-flag" title="Alcuni costi sono abbinati anche ad altri ricavi della stessa commessa (competenze sovrapposte)">&#8644;</span>{% endif -%}
+{%- endmacro %}
+
+{% macro value_cells(t) -%}
+  <td class="rc-num">{{ eur(t.ricavo) }}</td>
+  <td class="rc-num">{{ num(t.ore_uomo) }}</td>
+  <td class="rc-num">{{ eur(t.costo_uomo) }}</td>
+  <td class="rc-num">{{ num(t.ore_mezzo) }}</td>
+  <td class="rc-num">{{ num(t.km) }}</td>
+  <td class="rc-num">{{ eur(t.costo_mezzi) }}</td>
+  <td class="rc-num">{{ eur(t.costo_materiali) }}</td>
+  <td class="rc-num font-weight-bold">{{ eur(t.costi) }}</td>
+  <td class="rc-num font-weight-bold {% if t.margine < 0 %}text-danger{% else %}text-success{% endif %}">{{ eur(t.margine) }}</td>
+  <td class="rc-num {% if t.perc is not none and t.perc < 0 %}text-danger{% endif %}">{{ perc(t.perc) }}</td>
+  <td>{{ flags(t) }}</td>
+{%- endmacro %}
+
+{% block content %}
+<style>
+  .rc-table { width: 100%; font-size: 0.85rem; }
+  .rc-table th { position: sticky; top: 0; background: #f8f9fa; z-index: 1; white-space: nowrap; }
+  .rc-num { text-align: right; white-space: nowrap; }
+  .rc-row { cursor: pointer; }
+  .rc-row:hover { background: #eef5ff; }
+  .rc-l0 { font-weight: bold; background: #f1f3f5; }
+  .rc-l1 td:first-child { padding-left: 1.5rem; }
+  .rc-l2 td:first-child { padding-left: 3rem; }
+  .rc-l3 td:first-child { padding-left: 4.5rem; color: #555; }
+  .rc-l3 { font-size: 0.8rem; }
+  .rc-toggle { display: inline-block; width: 1rem; }
+  .rc-flag { cursor: help; margin-right: 0.2rem; }
+  .rc-total { font-weight: bold; border-top: 2px solid #333; background: #e9ecef; }
+  .rc-hidden { display: none; }
+</style>
+
+<div class="container-fluid mt-3">
+  <h4>Ricavi vs Costi</h4>
+  <p class="text-muted small mb-2">
+    Ricavi con data nel periodo, abbinati ai costi della stessa commessa nel periodo di competenza del ricavo
+    (se la competenza manca si usa il periodo selezionato). Tariffe da anagrafica persone e mezzi.
+    Clicca su una riga per espandere o comprimere.
+  </p>
+
+  <form method="get" action="{{ url_for('report.revenue_costs_view') }}" class="form-inline mb-3">
+    <label for="date1" class="mr-2">Data inizio</label>
+    <input name="date1" id="date1" type="date" class="form-control form-control-sm mr-3" value="{{ start }}" required>
+    <label for="date2" class="mr-2">Data fine</label>
+    <input name="date2" id="date2" type="date" class="form-control form-control-sm mr-3" value="{{ end }}" required>
+    <button type="submit" class="btn btn-primary btn-sm mr-2">Visualizza</button>
+    {% if start and end %}
+      <button type="submit" class="btn btn-success btn-sm" formmethod="post" formaction="{{ url_for('report.revenue_costs') }}">
+        <i class="fas fa-file-excel"></i> Scarica Excel
+      </button>
+    {% endif %}
+  </form>
+
+  {% if customers is not none %}
+    {% if not customers %}
+      <div class="alert alert-info">Nessun ricavo con commessa nel periodo selezionato.</div>
+    {% else %}
+      <div class="mb-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rcExpandTo(1)">Espandi commesse</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rcExpandTo(2)">Espandi ricavi</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rcExpandTo(3)">Espandi tutto</button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="rcExpandTo(0)">Comprimi tutto</button>
+        <span class="small text-muted ml-3">
+          &#9888; tariffe/costi mancanti &nbsp; &#128197; competenza non impostata &nbsp; &#8644; costi condivisi tra più ricavi
+        </span>
+      </div>
+      <div class="table-responsive">
+      <table class="table table-sm table-bordered rc-table" id="rcTable">
+        <thead>
+          <tr>
+            <th>Cliente / Commessa / Ricavo / Costo</th>
+            <th class="rc-num">Ricavo netto</th>
+            <th class="rc-num">Ore uomo</th>
+            <th class="rc-num">Costo uomo</th>
+            <th class="rc-num">Ore mezzi</th>
+            <th class="rc-num">Km</th>
+            <th class="rc-num">Costo mezzi</th>
+            <th class="rc-num">Materiali</th>
+            <th class="rc-num">Totale costi</th>
+            <th class="rc-num">Margine</th>
+            <th class="rc-num">Margine %</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+        {% for cust in customers %}
+          <tr class="rc-row rc-l0" data-key="{{ cust.key }}" data-parent="" data-level="0">
+            <td><span class="rc-toggle">&#9656;</span>{{ cust.name }} <span class="text-muted small">({{ cust.orders|length }} commesse)</span></td>
+            {{ value_cells(cust.totals) }}
+          </tr>
+          {% for order in cust.orders %}
+            <tr class="rc-row rc-l1 rc-hidden" data-key="{{ order.key }}" data-parent="{{ cust.key }}" data-level="1">
+              <td><span class="rc-toggle">&#9656;</span>Commessa {{ order.id }} &ndash; {{ order.desc or '' }}
+                <span class="text-muted small">({{ order.revenues|length }} ricavi)</span></td>
+              {{ value_cells(order.totals) }}
+            </tr>
+            {% for r in order.revenues %}
+              <tr class="rc-row rc-l2 rc-hidden" data-key="{{ r.key }}" data-parent="{{ order.key }}" data-level="2">
+                <td>
+                  <span class="rc-toggle">{% if r.cost_lines %}&#9656;{% endif %}</span>
+                  {{ 'Fattura' if r.type == 'invoice' else ('Proforma' if r.type == 'proforma' else r.type) }}
+                  n. {{ r.number }} del {{ r.date.strftime('%d/%m/%Y') if r.date else '' }}
+                  <span class="text-muted small">&ndash; competenza {{ r.period_from.strftime('%d/%m/%Y') }} &rarr; {{ r.period_to.strftime('%d/%m/%Y') }}
+                  ({{ r.cost_lines|length }} righe di costo)</span>
+                </td>
+                {{ value_cells(r.totals) }}
+              </tr>
+              {% for line in r.cost_lines %}
+                <tr class="rc-l3 rc-hidden" data-key="{{ r.key }}l{{ loop.index }}" data-parent="{{ r.key }}" data-level="3">
+                  <td>
+                    {{ {'ore_uomo': 'Ore uomo', 'ore_mezzo': 'Ore mezzo', 'km_mezzo': 'Km mezzo', 'materiale': 'Materiale'}[line.tipo] }}
+                    &ndash; {{ line.data.strftime('%d/%m/%Y') if line.data else '' }}
+                    &ndash; {{ line.risorsa or '' }}
+                    {% if line.attivita %}<span class="text-muted">({{ line.attivita }})</span>{% endif %}
+                    {% if line.tipo != 'materiale' %}
+                      <span class="text-muted">&ndash; {{ num(line.qty) }} &times; {{ eur(line.rate) if line.rate is not none else '?' }}</span>
+                    {% endif %}
+                  </td>
+                  <td></td>
+                  <td class="rc-num">{% if line.tipo == 'ore_uomo' %}{{ num(line.qty) }}{% endif %}</td>
+                  <td class="rc-num">{% if line.tipo == 'ore_uomo' %}{{ eur(line.amount) }}{% endif %}</td>
+                  <td class="rc-num">{% if line.tipo == 'ore_mezzo' %}{{ num(line.qty) }}{% endif %}</td>
+                  <td class="rc-num">{% if line.tipo == 'km_mezzo' %}{{ num(line.qty) }}{% endif %}</td>
+                  <td class="rc-num">{% if line.tipo in ('ore_mezzo', 'km_mezzo') %}{{ eur(line.amount) }}{% endif %}</td>
+                  <td class="rc-num">{% if line.tipo == 'materiale' %}{{ eur(line.amount) }}{% endif %}</td>
+                  <td class="rc-num">{{ eur(line.amount) }}</td>
+                  <td></td>
+                  <td></td>
+                  <td>
+                    {%- if line.amount is none %}<span class="rc-flag" title="{{ 'Costo materiale mancante' if line.tipo == 'materiale' else 'Tariffa mancante in anagrafica' }}">&#9888;</span>{% endif -%}
+                    {%- if line.shared %}<span class="rc-flag" title="Costo abbinato anche ad altri ricavi della stessa commessa">&#8644;</span>{% endif -%}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% endfor %}
+          {% endfor %}
+        {% endfor %}
+          <tr class="rc-total">
+            <td>TOTALE</td>
+            {{ value_cells(grand) }}
+          </tr>
+        </tbody>
+      </table>
+      </div>
+    {% endif %}
+
+    {% if unreconciled %}
+      <h5 class="mt-4">
+        <a data-toggle="collapse" href="#rcUnreconciled" role="button" aria-expanded="false">
+          Ricavi senza commessa da riconciliare ({{ unreconciled|length }})
+        </a>
+      </h5>
+      <div class="collapse" id="rcUnreconciled">
+        <table class="table table-sm table-striped rc-table">
+          <thead>
+            <tr><th>Data</th><th>Numero</th><th>Tipo</th><th>Cliente</th><th>Oggetto</th><th class="rc-num">Ricavo netto</th></tr>
+          </thead>
+          <tbody>
+          {% for r in unreconciled %}
+            <tr>
+              <td>{{ r.date.strftime('%d/%m/%Y') if r.date else '' }}</td>
+              <td>{{ r.number }}</td>
+              <td>{{ r.type }}</td>
+              <td>{{ r.customer_name or '' }}</td>
+              <td>{{ r.object or '' }}</td>
+              <td class="rc-num">{{ eur(r.amount_net|float if r.amount_net is not none else none) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="small text-muted">Collega questi ricavi a una commessa dalla lista ricavi per includerli nel report.</p>
+      </div>
+    {% endif %}
+  {% endif %}
+</div>
+
+<script>
+  (function () {
+    const table = document.getElementById('rcTable');
+    if (!table) return;
+    const rows = Array.from(table.querySelectorAll('tr[data-key]'));
+    const children = {};
+    rows.forEach(function (tr) {
+      const p = tr.dataset.parent;
+      (children[p] = children[p] || []).push(tr);
+    });
+
+    function setIcon(tr, open) {
+      const icon = tr.querySelector('.rc-toggle');
+      if (icon && icon.textContent.trim() !== '') icon.innerHTML = open ? '&#9662;' : '&#9656;';
+    }
+    function collapse(tr) {
+      (children[tr.dataset.key] || []).forEach(function (ch) {
+        ch.classList.add('rc-hidden');
+        collapse(ch);
+      });
+      tr.dataset.open = '';
+      setIcon(tr, false);
+    }
+    function expand(tr) {
+      (children[tr.dataset.key] || []).forEach(function (ch) { ch.classList.remove('rc-hidden'); });
+      tr.dataset.open = '1';
+      setIcon(tr, true);
+    }
+
+    rows.forEach(function (tr) {
+      if (!children[tr.dataset.key]) return;
+      tr.addEventListener('click', function () {
+        if (tr.dataset.open) { collapse(tr); } else { expand(tr); }
+      });
+    });
+
+    // Espande fino al livello indicato (0 = comprimi tutto)
+    window.rcExpandTo = function (level) {
+      (children[''] || []).forEach(collapse);
+      if (level === 0) return;
+      rows.forEach(function (tr) {
+        const l = parseInt(tr.dataset.level, 10);
+        if (l < level && !tr.classList.contains('rc-hidden')) expand(tr);
+      });
+    };
+  })();
+</script>
+{% endblock %}

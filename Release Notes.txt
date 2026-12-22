@@ -1,3 +1,8 @@
+Release 3.2.1
+Aggiunta pagina funzione revenue_costs_view() che genera una pagina html drill down simile 
+al report revenue_costs().
+Le funzioni di estrazione dati sono comuni tra excel e html.
+
 Release 3.2
 Prima release con Claude Code.
 Aggiunti nel DB i campi: people/costo_orario; tool/costo_orario; tool/costo_km.

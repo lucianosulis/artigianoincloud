@@ -289,32 +289,36 @@ def _num(value):
     return float(value) if value is not None else None
 
 
-@bp.route('/report/revenue_costs', methods=['POST'])
-@login_required
-def revenue_costs():
-    """Ricavi nel range di date abbinati ai costi della stessa commessa
-    nel periodo di competenza del ricavo (comp_start-comp_end, oppure il range del form)."""
-    if g.role != "ADMIN" and g.role != "SEGRETERIA":
-        flash('Non sei autorizzato a questa funzione.')
-        return redirect(url_for("home.index"))
-    start = request.form.get('date1')
-    end = request.form.get('date2')
+def _rc_parse_range(start, end):
+    """Converte date1/date2 del form in date; (None, None) se il range non è valido."""
     try:
         d_start = _to_date(start)
         d_end = _to_date(end)
     except ValueError:
-        d_start = d_end = None
+        return None, None
     if not d_start or not d_end or d_start > d_end:
-        flash("Intervallo di date non valido")
-        return redirect(url_for('report.index'))
+        return None, None
+    return d_start, d_end
 
+
+def _rc_extract(d_start, d_end):
+    """Estrazione comune ai report Ricavi vs Costi (Excel e HTML).
+    Ricavi con data nel range, abbinati ai costi della stessa commessa nel periodo di
+    competenza del ricavo (comp_start-comp_end; se mancano, il range del report).
+    Restituisce:
+      revenues     ricavi con commessa; ognuno ha period_from, period_to, comp_missing
+                   e cost_lines (righe di costo abbinate)
+      unreconciled ricavi senza commessa
+      assignments  coppie (riga di costo, ricavo) nell'ordine data/tipo delle righe di costo"""
+    start, end = d_start.isoformat(), d_end.isoformat()
     db = get_db()
     cursor = db.cursor(dictionary=True)
 
     # A) Ricavi nel range (con e senza commessa)
     cursor.execute("""
         select r.id, r.date, r.number, r.type, r.object, r.amount_net, r.comp_start, r.comp_end,
-        r.order_id, o.description as order_desc, COALESCE(c.full_name, r.customer_name) as customer_name
+        r.order_id, o.description as order_desc, r.customer_id,
+        COALESCE(c.full_name, r.customer_name) as customer_name
         from revenue r
         left join p_order o on o.id = r.order_id
         left join customer c on c.id = r.customer_id
@@ -377,9 +381,9 @@ def revenue_costs():
     revenues_by_order = {}
     for r in revenues:
         revenues_by_order.setdefault(r['order_id'], []).append(r)
-        r['costs'] = []
+        r['cost_lines'] = []
 
-    detail = []
+    assignments = []
     for c in cost_rows:
         c_date = _to_date(c['data'])
         matches = [r for r in revenues_by_order.get(c['order_id'], [])
@@ -392,23 +396,51 @@ def revenue_costs():
             amount = _num(c['costo'])
         else:
             amount = round(qty * rate, 2) if (qty is not None and rate is not None) else None
+        line = {
+            'tipo': c['tipo'], 'data': c_date, 'risorsa': c['risorsa'],
+            'attivita': c['attivita'], 'qty': qty, 'rate': rate, 'amount': amount,
+            'shared': len(matches) > 1,
+        }
         for r in matches:
-            r['costs'].append((c['tipo'], qty, amount))
-            detail.append({
-                'Numero_ricavo': r['number'],
-                'Data_ricavo': _to_date(r['date']),
-                'ID_Commessa': r['order_id'],
-                'Commessa': r['order_desc'],
-                'Tipo_costo': c['tipo'],
-                'Data': c_date,
-                'Risorsa': c['risorsa'],
-                'Attività': c['attivita'],
-                'Quantità': qty,
-                'Tariffa': rate,
-                'Importo': amount,
-                'Condiviso': 'Sì' if len(matches) > 1 else '',
-                'Mancante': ('costo materiale mancante' if c['tipo'] == 'materiale' else 'tariffa mancante') if amount is None else '',
-            })
+            r['cost_lines'].append(line)
+            assignments.append((line, r))
+
+    return {'revenues': revenues, 'unreconciled': unreconciled, 'assignments': assignments}
+
+
+@bp.route('/report/revenue_costs', methods=['POST'])
+@login_required
+def revenue_costs():
+    """Report Excel Ricavi vs Costi (3 fogli: riepilogo, dettaglio costi, da riconciliare)."""
+    if g.role != "ADMIN" and g.role != "SEGRETERIA":
+        flash('Non sei autorizzato a questa funzione.')
+        return redirect(url_for("home.index"))
+    start = request.form.get('date1')
+    end = request.form.get('date2')
+    d_start, d_end = _rc_parse_range(start, end)
+    if not d_start:
+        flash("Intervallo di date non valido")
+        return redirect(url_for('report.index'))
+
+    data = _rc_extract(d_start, d_end)
+    revenues = data['revenues']
+    unreconciled = data['unreconciled']
+
+    detail = [{
+        'Numero_ricavo': r['number'],
+        'Data_ricavo': _to_date(r['date']),
+        'ID_Commessa': r['order_id'],
+        'Commessa': r['order_desc'],
+        'Tipo_costo': line['tipo'],
+        'Data': line['data'],
+        'Risorsa': line['risorsa'],
+        'Attività': line['attivita'],
+        'Quantità': line['qty'],
+        'Tariffa': line['rate'],
+        'Importo': line['amount'],
+        'Condiviso': 'Sì' if line['shared'] else '',
+        'Mancante': ('costo materiale mancante' if line['tipo'] == 'materiale' else 'tariffa mancante') if line['amount'] is None else '',
+    } for line, r in data['assignments']]
 
     # Riepilogo per ricavo
     summary = []
@@ -418,12 +450,12 @@ def revenue_costs():
         qty = {t: 0.0 for t in REVENUE_COST_TYPES}
         cost = {t: 0.0 for t in REVENUE_COST_TYPES}
         missing = False
-        for tipo, q, amount in r['costs']:
-            qty[tipo] += q or 0.0
-            if amount is None:
+        for line in r['cost_lines']:
+            qty[line['tipo']] += line['qty'] or 0.0
+            if line['amount'] is None:
                 missing = True
             else:
-                cost[tipo] += amount
+                cost[line['tipo']] += line['amount']
         ricavo = _num(r['amount_net']) or 0.0
         totale_costi = round(sum(cost.values()), 2)
         margine = round(ricavo - totale_costi, 2)
@@ -486,6 +518,104 @@ def revenue_costs():
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             as_attachment=True,
             download_name=f"report_ricavi_costi_{start}_{end}.xlsx")
+
+def _rc_new_totals():
+    return {'ricavo': 0.0, 'ore_uomo': 0.0, 'costo_uomo': 0.0, 'ore_mezzo': 0.0, 'km': 0.0,
+            'costo_mezzi': 0.0, 'costo_materiali': 0.0, 'costi': 0.0, 'margine': 0.0,
+            'perc': None, 'missing': False, 'comp_missing': False, 'shared': False}
+
+
+def _rc_add_totals(target, source):
+    for k in ('ricavo', 'ore_uomo', 'costo_uomo', 'ore_mezzo', 'km', 'costo_mezzi',
+              'costo_materiali', 'costi', 'margine'):
+        target[k] += source[k]
+    for k in ('missing', 'comp_missing', 'shared'):
+        target[k] = target[k] or source[k]
+
+
+def _rc_close_totals(t):
+    for k in ('ricavo', 'ore_uomo', 'costo_uomo', 'ore_mezzo', 'km', 'costo_mezzi',
+              'costo_materiali', 'costi', 'margine'):
+        t[k] = round(t[k], 2)
+    t['perc'] = (t['margine'] / t['ricavo']) if t['ricavo'] else None
+
+
+@bp.route('/report/revenue_costs/view', methods=['GET'])
+@login_required
+def revenue_costs_view():
+    """Versione HTML con drill-down (Cliente > Commessa > Ricavo > righe di costo)
+    del report Ricavi vs Costi. Usa la stessa estrazione dell'Excel (_rc_extract)."""
+    if g.role != "ADMIN" and g.role != "SEGRETERIA":
+        flash('Non sei autorizzato a questa funzione.')
+        return redirect(url_for("home.index"))
+    start = request.args.get('date1', '')
+    end = request.args.get('date2', '')
+    if not start or not end:
+        return render_template('report/revenue_costs.html', start=start, end=end,
+                               customers=None, grand=None, unreconciled=[])
+    d_start, d_end = _rc_parse_range(start, end)
+    if not d_start:
+        flash("Intervallo di date non valido")
+        return render_template('report/revenue_costs.html', start=start, end=end,
+                               customers=None, grand=None, unreconciled=[])
+
+    data = _rc_extract(d_start, d_end)
+    revenues = data['revenues']
+    unreconciled = data['unreconciled']
+
+    # Albero Cliente > Commessa > Ricavo, con totali per livello
+    customers = {}
+    grand = _rc_new_totals()
+    for r in revenues:
+        t = _rc_new_totals()
+        t['ricavo'] = _num(r['amount_net']) or 0.0
+        t['comp_missing'] = r['comp_missing']
+        for line in r['cost_lines']:
+            if line['tipo'] == 'ore_uomo':
+                t['ore_uomo'] += line['qty'] or 0.0
+            elif line['tipo'] == 'ore_mezzo':
+                t['ore_mezzo'] += line['qty'] or 0.0
+            elif line['tipo'] == 'km_mezzo':
+                t['km'] += line['qty'] or 0.0
+            if line['shared']:
+                t['shared'] = True
+            if line['amount'] is None:
+                t['missing'] = True
+                continue
+            if line['tipo'] == 'ore_uomo':
+                t['costo_uomo'] += line['amount']
+            elif line['tipo'] == 'materiale':
+                t['costo_materiali'] += line['amount']
+            else:
+                t['costo_mezzi'] += line['amount']
+        t['costi'] = t['costo_uomo'] + t['costo_mezzi'] + t['costo_materiali']
+        t['margine'] = t['ricavo'] - t['costi']
+        _rc_close_totals(t)
+        r['totals'] = t
+
+        ckey = r['customer_id'] or r['customer_name'] or '?'
+        cust = customers.setdefault(ckey, {'key': f"c{len(customers)}", 'name': r['customer_name'] or '(senza cliente)',
+                                           'totals': _rc_new_totals(), 'orders': {}})
+        order = cust['orders'].setdefault(r['order_id'], {'key': f"{cust['key']}o{len(cust['orders'])}",
+                                                          'id': r['order_id'], 'desc': r['order_desc'],
+                                                          'totals': _rc_new_totals(), 'revenues': []})
+        r['key'] = f"{order['key']}r{len(order['revenues'])}"
+        order['revenues'].append(r)
+        _rc_add_totals(order['totals'], t)
+        _rc_add_totals(cust['totals'], t)
+        _rc_add_totals(grand, t)
+
+    customer_list = sorted(customers.values(), key=lambda c: (c['name'] or '').upper())
+    for cust in customer_list:
+        _rc_close_totals(cust['totals'])
+        cust['orders'] = list(cust['orders'].values())
+        for order in cust['orders']:
+            _rc_close_totals(order['totals'])
+    _rc_close_totals(grand)
+
+    return render_template('report/revenue_costs.html', start=start, end=end,
+                           customers=customer_list, grand=grand if revenues else None,
+                           unreconciled=unreconciled)
 
 @bp.route('/report/order', methods=['POST'])
 def order():
