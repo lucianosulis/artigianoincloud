@@ -9,6 +9,18 @@ from flaskr.db import get_db
 
 bp = Blueprint('people', __name__)
 
+def parse_rate(value):
+    """Converte una tariffa dal form (accetta la virgola) in float; vuoto/non valido -> None."""
+    if value is None:
+        return None
+    value = str(value).strip().replace(',', '.')
+    if not value:
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        return None
+
 @bp.route('/people', methods=('GET', 'POST'))
 @login_required
 def index():
@@ -46,7 +58,7 @@ def index():
     
     if searchStr == "":
         cursor.execute(
-            'SELECT id, CONCAT(surname, " ", name) AS people_name, type, cessato, user_id'
+            'SELECT id, CONCAT(surname, " ", name) AS people_name, type, cessato, user_id, costo_orario'
             ' FROM people '
             ' ORDER BY people_name ASC LIMIT %s OFFSET %s',
             (per_page, offset)
@@ -56,7 +68,7 @@ def index():
         searchQ = "%" + searchStr + "%"
         searchQ = searchQ.upper()
         cursor.execute(
-            'SELECT id, CONCAT(surname, " ", name) AS people_name, type, cessato, user_id'
+            'SELECT id, CONCAT(surname, " ", name) AS people_name, type, cessato, user_id, costo_orario'
             ' FROM people '
             ' WHERE CONCAT(surname, " ", name) LIKE %s'
             ' ORDER BY people_name ASC LIMIT %s OFFSET %s',
@@ -100,6 +112,7 @@ def create():
             gg_week_available = ",".join(gg_week_available_arr)
         else:
             gg_week_available = None
+        costo_orario = parse_rate(request.form.get('costo_orario'))
 
         error = None
 
@@ -115,9 +128,9 @@ def create():
             db = get_db()
             cursor = db.cursor(dictionary=True)
             cursor.execute(
-                'INSERT INTO people (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga)'
-                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
-                (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga)
+                'INSERT INTO people (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga, costo_orario)'
+                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)',
+                (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga, costo_orario)
             )
             db.commit()
             cursor.execute('SELECT LAST_INSERT_ID() AS last_insert')
@@ -183,7 +196,8 @@ def update(id):
         parttime = request.form.get('parttime',0)
         if not parttime:
             parttime = 0
-       
+        costo_orario = parse_rate(request.form.get('costo_orario'))
+
         error = None
 
         if (not surname) or (not name) or (not type):
@@ -198,9 +212,9 @@ def update(id):
             db = get_db()
             cursor = db.cursor(dictionary=True)
             cursor.execute(
-                'UPDATE people SET surname = %s, name = %s, cessato = %s, overtime = %s, team = %s, type = %s, user_id = %s, gg_paga = %s, gg_week_available = %s, parttime =  %s, periodo_gg_paga = %s'
+                'UPDATE people SET surname = %s, name = %s, cessato = %s, overtime = %s, team = %s, type = %s, user_id = %s, gg_paga = %s, gg_week_available = %s, parttime =  %s, periodo_gg_paga = %s, costo_orario = %s'
                 ' WHERE id = %s',
-                (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga, id)
+                (surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime_val, periodo_gg_paga, costo_orario, id)
             )
             db.commit()
             print(f"gg_week_available: {gg_week_available}")
@@ -244,7 +258,7 @@ def get_people(id):
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id, surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga ' 
+        'SELECT id, surname, name, cessato, overtime, team, type, user_id, gg_paga, gg_week_available, parttime, periodo_gg_paga, costo_orario '
         ' FROM people'
         ' WHERE id = %s',
         (id,)

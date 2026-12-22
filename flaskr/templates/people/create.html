@@ -38,6 +38,9 @@
     <br>
     <label for="parttime">Numero ore part-time (0 se full-time)</label>
     <input type="number" name="parttime" id="parttime" min="0" max="7" step="0.1" value="0" />
+
+    <label for="costo_orario">Costo orario (€/h, per report ricavi vs costi)</label>
+    <input type="number" name="costo_orario" id="costo_orario" min="0" step="0.01" value="{{ request.form['costo_orario'] }}"/>
     <br>
     <label for="user_id">Utente</label>
     <SELECT name="user_id" id="user_id">

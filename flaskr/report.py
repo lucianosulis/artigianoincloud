@@ -266,6 +266,227 @@ def revenue():
             as_attachment=True,
             download_name="report_ricavi.xlsx")
 
+REVENUE_COST_TYPES = ('ore_uomo', 'ore_mezzo', 'km_mezzo', 'materiale')
+REVENUE_COST_MONEY_COLS = {
+    'Ricavo_netto', 'Costo_ore_uomo', 'Costo_ore_mezzo', 'Costo_km', 'Costo_materiali',
+    'Totale_costi', 'Margine', 'Tariffa', 'Importo',
+}
+REVENUE_COST_PCT_COLS = {'Margine_perc'}
+
+
+def _to_date(value):
+    """Normalizza date/datetime/stringa ISO in datetime.date (None se assente)."""
+    if value is None or value == '':
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if hasattr(value, 'year') and hasattr(value, 'month'):
+        return value
+    return datetime.strptime(str(value)[:10], '%Y-%m-%d').date()
+
+
+def _num(value):
+    return float(value) if value is not None else None
+
+
+@bp.route('/report/revenue_costs', methods=['POST'])
+@login_required
+def revenue_costs():
+    """Ricavi nel range di date abbinati ai costi della stessa commessa
+    nel periodo di competenza del ricavo (comp_start-comp_end, oppure il range del form)."""
+    if g.role != "ADMIN" and g.role != "SEGRETERIA":
+        flash('Non sei autorizzato a questa funzione.')
+        return redirect(url_for("home.index"))
+    start = request.form.get('date1')
+    end = request.form.get('date2')
+    try:
+        d_start = _to_date(start)
+        d_end = _to_date(end)
+    except ValueError:
+        d_start = d_end = None
+    if not d_start or not d_end or d_start > d_end:
+        flash("Intervallo di date non valido")
+        return redirect(url_for('report.index'))
+
+    db = get_db()
+    cursor = db.cursor(dictionary=True)
+
+    # A) Ricavi nel range (con e senza commessa)
+    cursor.execute("""
+        select r.id, r.date, r.number, r.type, r.object, r.amount_net, r.comp_start, r.comp_end,
+        r.order_id, o.description as order_desc, COALESCE(c.full_name, r.customer_name) as customer_name
+        from revenue r
+        left join p_order o on o.id = r.order_id
+        left join customer c on c.id = r.customer_id
+        where r.date >= %s and r.date <= %s
+        order by r.date, r.number""", (start, end))
+    all_revenues = cursor.fetchall()
+    revenues = [r for r in all_revenues if r['order_id'] is not None]
+    unreconciled = [r for r in all_revenues if r['order_id'] is None]
+
+    for r in revenues:
+        r['period_from'] = _to_date(r['comp_start']) or d_start
+        r['period_to'] = _to_date(r['comp_end']) or d_end
+        r['comp_missing'] = r['comp_start'] is None or r['comp_end'] is None
+
+    # B) Righe di costo delle commesse coinvolte, nell'arco complessivo dei periodi
+    cost_rows = []
+    if revenues:
+        order_ids = sorted({r['order_id'] for r in revenues})
+        dmin = min(r['period_from'] for r in revenues)
+        dmax = max(r['period_to'] for r in revenues)
+        ph = ', '.join(['%s'] * len(order_ids))
+        query = f"""
+            select 'ore_uomo' as tipo, COALESCE(t.order_id, a.p_order_id) as order_id, t.date as data,
+                CONCAT(p.surname, " ", p.name) as risorsa, a.title as attivita,
+                t.ore_lav as quantita, p.costo_orario as tariffa, NULL as costo
+            from timesheet t
+            inner join people p on p.id = t.people_id
+            left join activity a on a.id = t.act_id
+            where COALESCE(t.order_id, a.p_order_id) in ({ph}) and DATE(t.date) between %s and %s and t.ore_lav <> 0
+            union all
+            select 'ore_mezzo', COALESCE(u.order_id, a.p_order_id), u.date,
+                CONCAT_WS(" ", tl.brand, tl.model, tl.license_plate), a.title,
+                u.ore_lav, tl.costo_orario, NULL
+            from tool_usage u
+            inner join tool tl on tl.id = u.tool_id
+            left join activity a on a.id = u.act_id
+            where COALESCE(u.order_id, a.p_order_id) in ({ph}) and DATE(u.date) between %s and %s and u.ore_lav <> 0
+            union all
+            select 'km_mezzo', COALESCE(u.order_id, a.p_order_id), u.date,
+                CONCAT_WS(" ", tl.brand, tl.model, tl.license_plate), a.title,
+                u.km, tl.costo_km, NULL
+            from tool_usage u
+            inner join tool tl on tl.id = u.tool_id
+            left join activity a on a.id = u.act_id
+            where COALESCE(u.order_id, a.p_order_id) in ({ph}) and DATE(u.date) between %s and %s and u.km <> 0
+            union all
+            select 'materiale', a.p_order_id, DATE(a.start), m.description, a.title,
+                NULL, NULL, m.cost
+            from material_usage m
+            inner join activity a on a.id = m.activity_id
+            where a.p_order_id in ({ph}) and DATE(a.start) between %s and %s
+            order by data, tipo"""
+        params = []
+        for _ in range(4):
+            params += order_ids + [dmin, dmax]
+        cursor.execute(query, params)
+        cost_rows = cursor.fetchall()
+
+    # Abbinamento costo -> ricavi della stessa commessa il cui periodo copre la data del costo
+    revenues_by_order = {}
+    for r in revenues:
+        revenues_by_order.setdefault(r['order_id'], []).append(r)
+        r['costs'] = []
+
+    detail = []
+    for c in cost_rows:
+        c_date = _to_date(c['data'])
+        matches = [r for r in revenues_by_order.get(c['order_id'], [])
+                   if c_date and r['period_from'] <= c_date <= r['period_to']]
+        if not matches:
+            continue
+        qty = _num(c['quantita'])
+        rate = _num(c['tariffa'])
+        if c['tipo'] == 'materiale':
+            amount = _num(c['costo'])
+        else:
+            amount = round(qty * rate, 2) if (qty is not None and rate is not None) else None
+        for r in matches:
+            r['costs'].append((c['tipo'], qty, amount))
+            detail.append({
+                'Numero_ricavo': r['number'],
+                'Data_ricavo': _to_date(r['date']),
+                'ID_Commessa': r['order_id'],
+                'Commessa': r['order_desc'],
+                'Tipo_costo': c['tipo'],
+                'Data': c_date,
+                'Risorsa': c['risorsa'],
+                'Attività': c['attivita'],
+                'Quantità': qty,
+                'Tariffa': rate,
+                'Importo': amount,
+                'Condiviso': 'Sì' if len(matches) > 1 else '',
+                'Mancante': ('costo materiale mancante' if c['tipo'] == 'materiale' else 'tariffa mancante') if amount is None else '',
+            })
+
+    # Riepilogo per ricavo
+    summary = []
+    tot = {k: 0.0 for k in ('Ricavo_netto', 'Ore_uomo', 'Costo_ore_uomo', 'Ore_mezzo', 'Costo_ore_mezzo',
+                            'Km', 'Costo_km', 'Costo_materiali', 'Totale_costi', 'Margine')}
+    for r in revenues:
+        qty = {t: 0.0 for t in REVENUE_COST_TYPES}
+        cost = {t: 0.0 for t in REVENUE_COST_TYPES}
+        missing = False
+        for tipo, q, amount in r['costs']:
+            qty[tipo] += q or 0.0
+            if amount is None:
+                missing = True
+            else:
+                cost[tipo] += amount
+        ricavo = _num(r['amount_net']) or 0.0
+        totale_costi = round(sum(cost.values()), 2)
+        margine = round(ricavo - totale_costi, 2)
+        note = []
+        if r['comp_missing']:
+            note.append('competenza non impostata: usato range del report')
+        if missing:
+            note.append('tariffe/costi mancanti: costi sottostimati')
+        row = {
+            'Data': _to_date(r['date']),
+            'Numero': r['number'],
+            'Tipo': r['type'],
+            'Cliente': r['customer_name'],
+            'ID_Commessa': r['order_id'],
+            'Commessa': r['order_desc'],
+            'Competenza_dal': r['period_from'],
+            'Competenza_al': r['period_to'],
+            'Ricavo_netto': ricavo,
+            'Ore_uomo': round(qty['ore_uomo'], 2),
+            'Costo_ore_uomo': round(cost['ore_uomo'], 2),
+            'Ore_mezzo': round(qty['ore_mezzo'], 2),
+            'Costo_ore_mezzo': round(cost['ore_mezzo'], 2),
+            'Km': round(qty['km_mezzo'], 2),
+            'Costo_km': round(cost['km_mezzo'], 2),
+            'Costo_materiali': round(cost['materiale'], 2),
+            'Totale_costi': totale_costi,
+            'Margine': margine,
+            'Margine_perc': (margine / ricavo) if ricavo else None,
+            'Note': '; '.join(note),
+        }
+        for k in tot:
+            tot[k] += row[k]
+        summary.append(row)
+
+    if summary:
+        total_row = {k: '' for k in summary[0]}
+        total_row['Data'] = 'TOTALE'
+        for k, v in tot.items():
+            total_row[k] = round(v, 2)
+        total_row['Margine_perc'] = (tot['Margine'] / tot['Ricavo_netto']) if tot['Ricavo_netto'] else None
+        summary.append(total_row)
+
+    to_reconcile = [{
+        'Data': _to_date(r['date']),
+        'Numero': r['number'],
+        'Tipo': r['type'],
+        'Cliente': r['customer_name'],
+        'Oggetto': r['object'],
+        'Ricavo_netto': _num(r['amount_net']),
+    } for r in unreconciled]
+
+    excel_file = generate_excel_multi(
+        [("Riepilogo", summary), ("Dettaglio costi", detail), ("Da riconciliare", to_reconcile)],
+        money_cols=REVENUE_COST_MONEY_COLS, pct_cols=REVENUE_COST_PCT_COLS)
+    if not excel_file:
+        flash("Nessun dato trovato")
+        return redirect(url_for('report.index'))
+    return send_file(
+            excel_file,
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            as_attachment=True,
+            download_name=f"report_ricavi_costi_{start}_{end}.xlsx")
+
 @bp.route('/report/order', methods=['POST'])
 def order():
     # Recupero i parametri dal form della card
@@ -344,6 +565,50 @@ def generate_excel_response(query_results, sheet_name="Report"):
     output.seek(0) #Riavvolge "il nastro" all'inizio
     return output
         
+def generate_excel_multi(sheets, money_cols=(), pct_cols=()):
+    """Crea un workbook con più fogli.
+    sheets: lista di (nome_foglio, lista di dict). Le colonne in money_cols hanno formato
+    #,##0.00, quelle in pct_cols 0.0%, le date dd/mm/yyyy. Le righe che iniziano con
+    'TOTALE' sono in grassetto. Restituisce None se tutti i fogli sono vuoti."""
+    if not any(rows for _, rows in sheets):
+        return None
+    wb = Workbook()
+    wb.remove(wb.active)
+    bold = Font(bold=True)
+    for sheet_name, rows in sheets:
+        ws = wb.create_sheet(title=sheet_name[:31])
+        ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+        if not rows:
+            ws.append(["Nessun dato"])
+            continue
+        headers = list(rows[0].keys())
+        ws.append(headers)
+        for cell in ws[1]:
+            cell.font = bold
+        ws.freeze_panes = "A2"
+        for record in rows:
+            ws.append([record.get(h) for h in headers])
+            if str(record.get(headers[0], '')).startswith('TOTALE'):
+                for cell in ws[ws.max_row]:
+                    cell.font = bold
+        for idx, header in enumerate(headers, start=1):
+            letter = get_column_letter(idx)
+            max_length = len(str(header))
+            for cell in ws[letter][1:]:
+                if header in money_cols:
+                    cell.number_format = '#,##0.00'
+                elif header in pct_cols:
+                    cell.number_format = '0.0%'
+                elif hasattr(cell.value, 'year'):
+                    cell.number_format = 'DD/MM/YYYY'
+                if cell.value is not None:
+                    max_length = max(max_length, len(str(cell.value)))
+            ws.column_dimensions[letter].width = min(max_length + 2, 60)
+    output = io.BytesIO()
+    wb.save(output)
+    output.seek(0)
+    return output
+
 def get_anag_people():
     db = get_db()
     cursor = db.cursor(dictionary=True)

@@ -26,6 +26,10 @@
     <input name="license_plate" id="license_plate" type="text" value="{{ request.form['license_plate'] or tool['license_plate'] }}" readonly>
     <label for="notes">Note</label>
     <textarea name="notes" id="notes" rows="2" readonly>{{ request.form['notes']  or tool['notes'] }}</textarea>
+    <label for="costo_orario">Costo orario (€/h)</label>
+    <input type="number" id="costo_orario" value="{{ tool['costo_orario'] if tool['costo_orario'] is not none else '' }}" readonly>
+    <label for="costo_km">Costo al km (€/km)</label>
+    <input type="number" id="costo_km" value="{{ tool['costo_km'] if tool['costo_km'] is not none else '' }}" readonly>
     <input name="discontinued" id="discontinued" type="text" value="{{tool['discontinued'] }}" hidden>
     <table> 
       <tr>

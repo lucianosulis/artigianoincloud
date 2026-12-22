@@ -23,11 +23,11 @@
   <div class="table-striped">
     <table>
       <tr>
-        <th>Nominativo</th><th>Tipo</th><th>Cessato</th><th>Utente</th><th></th>
+        <th>Nominativo</th><th>Tipo</th><th>Cessato</th><th>Utente</th><th>Costo €/h</th><th></th>
       </tr>
       {% for people in peoples %}
       <tr>
-        <td>{{ people['people_name'] }}</td><td>{{ people['type'] }}</td><td>{% if people.cessato == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td>{% if people.user_id !=  None%} <input type="checkbox" checked disabled> {% endif %}</td>
+        <td>{{ people['people_name'] }}</td><td>{{ people['type'] }}</td><td>{% if people.cessato == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td>{% if people.user_id !=  None%} <input type="checkbox" checked disabled> {% endif %}</td><td style="text-align:right">{% if people.costo_orario is not none %}{{ '%.2f'|format(people.costo_orario)|replace('.', ',') }}{% endif %}</td>
         <td>
           <a href="{{ url_for('people.detail', id=people['id']) }}"><img src="static/images/detail.jpg" alt="Dettaglio" style="width:25px;height:25px;"></a>
           <br/>

@@ -6,6 +6,7 @@ from werkzeug.exceptions import abort
 
 from flaskr.auth import login_required
 from flaskr.db import get_db
+from flaskr.people import parse_rate
 
 bp = Blueprint('tool', __name__)
 
@@ -46,7 +47,7 @@ def index():
     
     if searchStr == "":
         cursor.execute(
-            'SELECT t.id, CONCAT(brand, " ",model, " ", license_plate, " ", serial_number) AS tool_name, tt.type, tt.inail, tt.asset, t.discontinued '
+            'SELECT t.id, CONCAT(brand, " ",model, " ", license_plate, " ", serial_number) AS tool_name, tt.type, tt.inail, tt.asset, t.discontinued, t.costo_orario, t.costo_km '
             ' FROM tool t INNER JOIN tool_type tt ON t.tool_type_id = tt.id '
             ' ORDER BY tool_name ASC LIMIT %s OFFSET %s',
             (per_page, offset)
@@ -56,7 +57,7 @@ def index():
         searchQ = "%" + searchStr + "%"
         searchQ = searchQ.upper()
         cursor.execute(
-            'SELECT t.id, CONCAT(brand, " ",model, " ", license_plate, " ", serial_number) AS tool_name, tt.type, tt.inail, tt.asset, t.discontinued '
+            'SELECT t.id, CONCAT(brand, " ",model, " ", license_plate, " ", serial_number) AS tool_name, tt.type, tt.inail, tt.asset, t.discontinued, t.costo_orario, t.costo_km '
             ' FROM tool t INNER JOIN tool_type tt ON t.tool_type_id = tt.id '
             ' WHERE CONCAT(brand, " ",model, " ", license_plate, " ", serial_number) LIKE %s'
             ' ORDER BY tool_name ASC LIMIT %s OFFSET %s',
@@ -77,6 +78,8 @@ def create():
         serial_number = request.form['serial_number']
         license_plate = request.form['license_plate']
         notes = request.form['notes']
+        costo_orario = parse_rate(request.form.get('costo_orario'))
+        costo_km = parse_rate(request.form.get('costo_km'))
         error = None
 
         if (not tool_type_id) or (not brand) or (not model):
@@ -88,9 +91,9 @@ def create():
             db = get_db()
             cursor = db.cursor(dictionary=True)
             cursor.execute(
-                'INSERT INTO tool (tool_type_id, brand, model, serial_number, license_plate, notes)'
-                ' VALUES (%s, %s, %s, %s, %s, %s)',
-                (tool_type_id, brand, model, serial_number, license_plate, notes)
+                'INSERT INTO tool (tool_type_id, brand, model, serial_number, license_plate, notes, costo_orario, costo_km)'
+                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
+                (tool_type_id, brand, model, serial_number, license_plate, notes, costo_orario, costo_km)
             )
             db.commit()
             return redirect(url_for('tool.index'))
@@ -110,7 +113,9 @@ def update(id):
         serial_number = request.form['serial_number']
         license_plate = request.form['license_plate']
         notes = request.form['notes']
-        discontinued = request.form['discontinued'] 
+        discontinued = request.form['discontinued']
+        costo_orario = parse_rate(request.form.get('costo_orario'))
+        costo_km = parse_rate(request.form.get('costo_km'))
         error = None
 
         if (not tool_type_id) or (not brand) or (not model):
@@ -123,9 +128,9 @@ def update(id):
             cursor = db.cursor(dictionary=True)
             cursor.execute(
                 'UPDATE tool SET tool_type_id = %s, brand = %s, model = %s, serial_number = %s, '
-                ' license_plate = %s, notes = %s, discontinued = %s'
+                ' license_plate = %s, notes = %s, discontinued = %s, costo_orario = %s, costo_km = %s'
                 ' WHERE id = %s',
-                (tool_type_id, brand, model, serial_number, license_plate, notes, discontinued, id)
+                (tool_type_id, brand, model, serial_number, license_plate, notes, discontinued, costo_orario, costo_km, id)
             )
             db.commit()
             return redirect(url_for('tool.index'))
@@ -151,7 +156,7 @@ def get_tool(id):
     db = get_db()
     cursor = db.cursor(dictionary=True)
     cursor.execute(
-        'SELECT id, tool_type_id, brand, model, serial_number, license_plate, notes, discontinued' 
+        'SELECT id, tool_type_id, brand, model, serial_number, license_plate, notes, discontinued, costo_orario, costo_km'
         ' FROM tool'
         ' WHERE id = %s',
         (id,)

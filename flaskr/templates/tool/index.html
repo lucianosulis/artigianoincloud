@@ -23,11 +23,11 @@
   <div class="table-striped">
     <table>
       <tr>
-        <th>Mezzo</th><th>Tipo</th><th>Cespite</th><th>Inail</th><th>Dismesso</th><th></th>
+        <th>Mezzo</th><th>Tipo</th><th>Cespite</th><th>Inail</th><th>Dismesso</th><th>Costo €/h</th><th>Costo €/km</th><th></th>
       </tr>
       {% for tool in tools %}
       <tr>
-        <td>{{ tool['tool_name'] }}</td><td>{{ tool['type'] }}</td><td>{% if tool.asset == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td>{% if tool.inail == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td>{% if tool.discontinued == 1 %} <input type="checkbox" checked disabled> {% endif %}</td>
+        <td>{{ tool['tool_name'] }}</td><td>{{ tool['type'] }}</td><td>{% if tool.asset == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td>{% if tool.inail == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td>{% if tool.discontinued == 1 %} <input type="checkbox" checked disabled> {% endif %}</td><td style="text-align:right">{% if tool.costo_orario is not none %}{{ '%.2f'|format(tool.costo_orario)|replace('.', ',') }}{% endif %}</td><td style="text-align:right">{% if tool.costo_km is not none %}{{ '%.2f'|format(tool.costo_km)|replace('.', ',') }}{% endif %}</td>
         <td>
           <a href="{{ url_for('tool.detail', id=tool['id']) }}"><img src="static/images/detail.jpg" alt="Dettaglio" style="width:25px;height:25px;"></a>
           <br/>

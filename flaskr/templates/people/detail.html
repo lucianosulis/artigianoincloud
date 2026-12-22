@@ -49,6 +49,9 @@
     <br>
     <label for="parttime">Numero ore part-time (0 se full-time)</label>
     <input type="number" name="parttime" id="parttime" value="{{ people['parttime'] }}" readonly/>
+
+    <label for="costo_orario">Costo orario (€/h)</label>
+    <input type="number" name="costo_orario" id="costo_orario" value="{{ people['costo_orario'] if people['costo_orario'] is not none else '' }}" readonly/>
     <br>
     <label for="user_id">Utente</label>
     <SELECT name="user_id" id="user_id" disabled>

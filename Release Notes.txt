@@ -1,3 +1,10 @@
+Release 3.2
+Prima release con Claude Code.
+Aggiunti nel DB i campi: people/costo_orario; tool/costo_orario; tool/costo_km.
+Modificate le pagine e i programmi di anagrafica people e tool per gestire i nuovi campi.
+Aggiunte le colonne con i costi in tool index e people index.
+Creato il nuovo report ricavi vs costi. 
+
 Release 3.14
 Cambiati i documenti scaricati nella tabella revenue: fatture invece di proforma.
 
