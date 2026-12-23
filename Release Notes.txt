@@ -1,3 +1,7 @@
+Release 3.2.2
+Aggiunta funzione in site.py per la georeferenziazione di un singolo indirizzo tramite pulsante 
+nelle pagine create e update.
+
 Release 3.2.1
 Aggiunta pagina funzione revenue_costs_view() che genera una pagina html drill down simile 
 al report revenue_costs().

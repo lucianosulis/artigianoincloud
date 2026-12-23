@@ -16,7 +16,7 @@
       {% endfor %}
     </SELECT>
     <label for="address">Indirizzo</label>
-    <input name="address" id="address">{{ request.form['address'] }}</input>
+    <input name="address" id="address" value="{{ request.form['address'] }}">
     <label for="city">Città</label>
     <input name="city" id="city" type="text" value="{{ request.form['city'] }}" required>
     <label for="contact_people">Persona di contatto</label>
@@ -25,7 +25,14 @@
     <input name="telephone" id="telephone" type="text" value="{{ request.form['telephone'] }}">
     <label for="email">Email</label>
     <input name="email" id="email" type="text" value="{{ request.form['email'] }}">
-    
+    <label for="lat">Latitudine</label>
+    <input type="number" id="lat" name="lat" step="0.00000001" min="-90" max="90" placeholder="Es: 45.12345678" value="{{ request.form['lat'] }}">
+    <label for="lon">Longitudine</label>
+    <input type="number" id="lon" name="lon" step="0.00000001" min="-180" max="180" placeholder="Es: 9.12345678" value="{{ request.form['lon'] }}">
+    <input class="action" style="height:30px; width:160px" type="button" id="btn_geo" onclick="geoSite()" value="Georeferenzia">
+    <span id="geo_msg"></span>
+    <input name="geo_url" id="geo_url" value="{{ url_for('site.geo_one') }}" hidden>
+
     <input name="input_customer_id" id="input_customer_id" hidden>
     <br>
     <input type="submit" value="Salva">
@@ -42,7 +49,36 @@
     function goBack() {
       window.location.assign(document.getElementById("goback").value);
     }
-  
+
+    function geoSite() {
+      var address = document.getElementById("address").value.trim();
+      var city = document.getElementById("city").value.trim();
+      var msg = document.getElementById("geo_msg");
+      var btn = document.getElementById("btn_geo");
+      if (!address || !city) {
+        msg.textContent = "Inserisci indirizzo e città.";
+        return;
+      }
+      var body = new URLSearchParams();
+      body.append("address", address);
+      body.append("city", city);
+      btn.disabled = true;
+      msg.textContent = "Georeferenziazione in corso...";
+      fetch(document.getElementById("geo_url").value, { method: "POST", body: body })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.error) {
+            msg.textContent = data.error;
+          } else {
+            document.getElementById("lat").value = Number(data.lat).toFixed(8);
+            document.getElementById("lon").value = Number(data.lon).toFixed(8);
+            msg.textContent = "Coordinate trovate.";
+          }
+        })
+        .catch(function () { msg.textContent = "Errore di comunicazione con il server."; })
+        .finally(function () { btn.disabled = false; });
+    }
+
   </script>
 
 {% endblock %}

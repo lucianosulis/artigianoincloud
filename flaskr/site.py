@@ -95,6 +95,10 @@ def create():
         contact_people = request.form['contact_people']
         telephone = request.form['telephone']
         email = request.form['email']
+        lat_str = request.form.get('lat', '').strip()
+        lon_str = request.form.get('lon', '').strip()
+        lat = float(lat_str) if lat_str else None
+        lon = float(lon_str) if lon_str else None
         error = None
 
         if (not customer_id) or (not city) or (not address):
@@ -106,9 +110,9 @@ def create():
             db = get_db()
             cursor = db.cursor(dictionary=True)
             cursor.execute(
-                'INSERT INTO site (customer_id, city, address, contact_people, telephone, email)'
-                ' VALUES (%s, %s, %s, %s, %s, %s)',
-                (customer_id, city, address, contact_people, telephone, email)
+                'INSERT INTO site (customer_id, city, address, contact_people, telephone, email, latitude, longitude)'
+                ' VALUES (%s, %s, %s, %s, %s, %s, %s, %s)',
+                (customer_id, city, address, contact_people, telephone, email, lat, lon)
             )
             db.commit()
             return redirect(url_for('site.index'))
@@ -207,6 +211,23 @@ def get_customerList():
     if customerList is None:
         abort(404, f"customerList è vuota.")
     return customerList
+
+@bp.route('/site/geo_one', methods=('POST',))
+@login_required
+def geo_one():
+    # Georeferenzia un singolo indirizzo (indirizzo + città) e restituisce
+    # le coordinate in JSON, senza scrivere nulla sul DB.
+    address = request.form.get('address', '').strip()
+    city = request.form.get('city', '').strip()
+    if not address or not city:
+        return jsonify(lat=None, lon=None, error='Inserisci indirizzo e città.'), 400
+    try:
+        lat, lon, error = geocoordinates(address + "," + city)
+    except Exception as e:
+        current_app.logger.exception("Errore nella georeferenziazione")
+        lat, lon, error = None, None, f"Errore durante la georeferenziazione: {e}"
+    return jsonify(lat=lat, lon=lon, error=error)
+
 @bp.route('/site/geo_site', methods=('POST',))
 @login_required
 def geo_site():
