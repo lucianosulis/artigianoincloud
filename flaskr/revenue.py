@@ -137,7 +137,9 @@ def update(id):
 
         if (not comp_start) or (not comp_end) or (not order_id):
             error = 'Compila tutti i campi obbligatori.'
-        
+        elif comp_end < comp_start:
+            error = "La data di fine competenza non può precedere quella di inizio."
+
         if error is not None:
             flash(error)
         else:

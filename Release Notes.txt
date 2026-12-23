@@ -1,3 +1,14 @@
+Release 3.2.3
+Pagina revenue/update:
+- il selettore del mese di competenza parte dal mese della competenza già impostata,
+  altrimenti da quello della fattura;
+- se la competenza è vuota, le date vengono proposte col mese della fattura, con la fine
+  non oltre la data della fattura (le attività precedono la fattura); l'operatore resta
+  libero di inserire qualsiasi data;
+- controllo che la data di fine competenza non preceda quella di inizio (browser e server);
+- corretto il calcolo del mese corrente (prima usava l'orario UTC).
+Aggiornata la versione mostrata in base.html.
+
 Release 3.2.2
 Aggiunta funzione in site.py per la georeferenziazione di un singolo indirizzo tramite pulsante 
 nelle pagine create e update.

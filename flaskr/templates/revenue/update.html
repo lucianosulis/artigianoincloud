@@ -64,10 +64,12 @@
         const startInput = document.getElementById('comp_start');
         const endInput = document.getElementById('comp_end');
 
-        // 1. Imposta il mese attuale come default nel selettore
+        // 1. Mese di default nel selettore: quello della competenza già impostata,
+        //    altrimenti quello della fattura, altrimenti il mese corrente ("YYYY-MM")
+        const dataFattura = document.getElementById('date').value;
         const oggi = new Date();
-        const meseCorrente = oggi.toISOString().substring(0, 7); // Ritorna "YYYY-MM"
-        monthInput.value = meseCorrente;
+        const meseCorrente = `${oggi.getFullYear()}-${String(oggi.getMonth() + 1).padStart(2, '0')}`;
+        monthInput.value = (startInput.value || dataFattura || meseCorrente).substring(0, 7);
 
         // 2. Funzione per aggiornare le date di competenza
     monthInput.addEventListener('change', function() {
@@ -91,7 +93,23 @@
       // Aggiorna i campi
       startInput.value = firstDay;
       endInput.value = lastDay;
+      endInput.min = firstDay;
     });
+
+    // 3. Se la competenza non è ancora impostata, la propone col mese del selettore;
+    //    solo in questa proposta di default la fine non supera la data della fattura
+    //    (le attività precedono la fattura). Le date "YYYY-MM-DD" si confrontano come stringhe.
+    if (!startInput.value && !endInput.value) {
+      monthInput.dispatchEvent(new Event('change'));
+      const dataFatt = dataFattura.substring(0, 10);
+      if (dataFatt && endInput.value > dataFatt && startInput.value <= dataFatt) {
+        endInput.value = dataFatt;
+      }
+    }
+
+    // 4. La fine competenza non può precedere l'inizio
+    if (startInput.value) endInput.min = startInput.value;
+    startInput.addEventListener('change', function() { endInput.min = startInput.value; });
   });
 
   function updateActs(order_id) {
