@@ -92,7 +92,7 @@
       <table class="table table-sm table-bordered rc-table" id="rcTable">
         <thead>
           <tr>
-            <th>Cliente / Commessa / Ricavo / Costo</th>
+            <th>Cliente / Commessa / Ricavo / Risorsa</th>
             <th class="rc-num">Ricavo netto</th>
             <th class="rc-num">Ore uomo</th>
             <th class="rc-num">Costo uomo</th>
@@ -121,38 +121,41 @@
             {% for r in order.revenues %}
               <tr class="rc-row rc-l2 rc-hidden" data-key="{{ r.key }}" data-parent="{{ order.key }}" data-level="2">
                 <td>
-                  <span class="rc-toggle">{% if r.cost_lines %}&#9656;{% endif %}</span>
+                  <span class="rc-toggle">{% if r.groups %}&#9656;{% endif %}</span>
                   {{ 'Fattura' if r.type == 'invoice' else ('Proforma' if r.type == 'proforma' else r.type) }}
                   n. {{ r.number }} del {{ r.date.strftime('%d/%m/%Y') if r.date else '' }}
                   <span class="text-muted small">&ndash; competenza {{ r.period_from.strftime('%d/%m/%Y') }} &rarr; {{ r.period_to.strftime('%d/%m/%Y') }}
                   ({{ r.cost_lines|length }} righe di costo)</span>
+                  {% if r.cost_lines %}
+                    <a href="{{ url_for('report.revenue_costs_detail', date1=start, date2=end, revenue_id=r.id) }}"
+                       target="_blank" class="ml-1 small" title="Dettaglio giornaliero dei costi (nuova scheda)"
+                       onclick="event.stopPropagation()"><i class="fas fa-list"></i> dettaglio</a>
+                  {% endif %}
                 </td>
                 {{ value_cells(r.totals) }}
               </tr>
-              {% for line in r.cost_lines %}
-                <tr class="rc-l3 rc-hidden" data-key="{{ r.key }}l{{ loop.index }}" data-parent="{{ r.key }}" data-level="3">
+              {% for grp in r.groups %}
+                <tr class="rc-l3 rc-hidden" data-key="{{ r.key }}g{{ loop.index }}" data-parent="{{ r.key }}" data-level="3">
                   <td>
-                    {{ {'ore_uomo': 'Ore uomo', 'ore_mezzo': 'Ore mezzo', 'km_mezzo': 'Km mezzo', 'materiale': 'Materiale'}[line.tipo] }}
-                    &ndash; {{ line.data.strftime('%d/%m/%Y') if line.data else '' }}
-                    &ndash; {{ line.risorsa or '' }}
-                    {% if line.attivita %}<span class="text-muted">({{ line.attivita }})</span>{% endif %}
-                    {% if line.tipo != 'materiale' %}
-                      <span class="text-muted">&ndash; {{ num(line.qty) }} &times; {{ eur(line.rate) if line.rate is not none else '?' }}</span>
+                    {{ {'persona': 'Persona', 'mezzo': 'Mezzo', 'materiale': 'Materiale'}[grp.categoria] }}
+                    &ndash; {{ grp.risorsa or '' }}
+                    {% if grp.categoria != 'materiale' %}
+                      <span class="text-muted">({{ grp.giorni }} {{ 'giorno' if grp.giorni == 1 else 'giorni' }})</span>
                     {% endif %}
                   </td>
                   <td></td>
-                  <td class="rc-num">{% if line.tipo == 'ore_uomo' %}{{ num(line.qty) }}{% endif %}</td>
-                  <td class="rc-num">{% if line.tipo == 'ore_uomo' %}{{ eur(line.amount) }}{% endif %}</td>
-                  <td class="rc-num">{% if line.tipo == 'ore_mezzo' %}{{ num(line.qty) }}{% endif %}</td>
-                  <td class="rc-num">{% if line.tipo == 'km_mezzo' %}{{ num(line.qty) }}{% endif %}</td>
-                  <td class="rc-num">{% if line.tipo in ('ore_mezzo', 'km_mezzo') %}{{ eur(line.amount) }}{% endif %}</td>
-                  <td class="rc-num">{% if line.tipo == 'materiale' %}{{ eur(line.amount) }}{% endif %}</td>
-                  <td class="rc-num">{{ eur(line.amount) }}</td>
+                  <td class="rc-num">{% if grp.categoria == 'persona' %}{{ num(grp.ore) }}{% endif %}</td>
+                  <td class="rc-num">{% if grp.categoria == 'persona' %}{{ eur(grp.amount) }}{% endif %}</td>
+                  <td class="rc-num">{% if grp.categoria == 'mezzo' %}{{ num(grp.ore) }}{% endif %}</td>
+                  <td class="rc-num">{% if grp.categoria == 'mezzo' %}{{ num(grp.km) }}{% endif %}</td>
+                  <td class="rc-num">{% if grp.categoria == 'mezzo' %}{{ eur(grp.amount) }}{% endif %}</td>
+                  <td class="rc-num">{% if grp.categoria == 'materiale' %}{{ eur(grp.amount) }}{% endif %}</td>
+                  <td class="rc-num">{{ eur(grp.amount) }}</td>
                   <td></td>
                   <td></td>
                   <td>
-                    {%- if line.amount is none %}<span class="rc-flag" title="{{ 'Costo materiale mancante' if line.tipo == 'materiale' else 'Tariffa mancante in anagrafica' }}">&#9888;</span>{% endif -%}
-                    {%- if line.shared %}<span class="rc-flag" title="Costo abbinato anche ad altri ricavi della stessa commessa">&#8644;</span>{% endif -%}
+                    {%- if grp.missing %}<span class="rc-flag" title="{{ 'Costo materiale mancante' if grp.categoria == 'materiale' else 'Tariffa mancante in anagrafica' }}: costo sottostimato">&#9888;</span>{% endif -%}
+                    {%- if grp.shared %}<span class="rc-flag" title="Alcuni costi sono abbinati anche ad altri ricavi della stessa commessa">&#8644;</span>{% endif -%}
                   </td>
                 </tr>
               {% endfor %}
@@ -171,7 +174,7 @@
     {% if unreconciled %}
       <h5 class="mt-4">
         <a data-toggle="collapse" href="#rcUnreconciled" role="button" aria-expanded="false">
-          Ricavi senza commessa da riconciliare ({{ unreconciled|length }})
+          Fatture senza commessa ({{ unreconciled|length }})
         </a>
       </h5>
       <div class="collapse" id="rcUnreconciled">
@@ -193,6 +196,34 @@
           </tbody>
         </table>
         <p class="small text-muted">Collega questi ricavi a una commessa dalla lista ricavi per includerli nel report.</p>
+      </div>
+    {% endif %}
+
+    {% if comp_missing %}
+      <h5 class="mt-4">
+        <a data-toggle="collapse" href="#rcCompMissing" role="button" aria-expanded="false">
+          Fatture con competenza ereditata dal report ({{ comp_missing|length }})
+        </a>
+      </h5>
+      <div class="collapse" id="rcCompMissing">
+        <table class="table table-sm table-striped rc-table">
+          <thead>
+            <tr><th>Data</th><th>Numero</th><th>Tipo</th><th>Cliente</th><th>Commessa</th><th class="rc-num">Ricavo netto</th></tr>
+          </thead>
+          <tbody>
+          {% for r in comp_missing %}
+            <tr>
+              <td>{{ r.date.strftime('%d/%m/%Y') if r.date else '' }}</td>
+              <td>{{ r.number }}</td>
+              <td>{{ r.type }}</td>
+              <td>{{ r.customer_name or '' }}</td>
+              <td>{{ r.order_id }} &ndash; {{ r.order_desc or '' }}</td>
+              <td class="rc-num">{{ eur(r.amount_net|float if r.amount_net is not none else none) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        <p class="small text-muted">Queste fatture sono incluse nel report usando come periodo di competenza il range selezionato. Imposta le date di competenza dalla lista ricavi per un abbinamento dei costi più preciso.</p>
       </div>
     {% endif %}
   {% endif %}

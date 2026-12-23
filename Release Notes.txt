@@ -1,6 +1,14 @@
 Release 3.2.2
 Aggiunta funzione in site.py per la georeferenziazione di un singolo indirizzo tramite pulsante 
 nelle pagine create e update.
+Report ricavi vs costi:
+- rinominata la sezione/foglio "Da riconciliare" in "Fatture senza commessa" ("Senza commessa" nell'excel);
+- aggiunto l'elenco delle fatture con competenza ereditata dal range del report
+  (sezione nella pagina html e foglio "Competenza ereditata" nell'excel);
+- nella pagina html i costi di ogni fattura sono raggruppati per persona, mezzo (ore + km)
+  e materiale, senza distinzione di giorno;
+- aggiunta la pagina revenue_costs_detail() con il dettaglio giornaliero dei costi di una fattura,
+  aperta in una nuova scheda dal link "dettaglio".
 
 Release 3.2.1
 Aggiunta pagina funzione revenue_costs_view() che genera una pagina html drill down simile 

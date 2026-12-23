@@ -1,0 +1,72 @@
+{% extends 'base.html' %}
+
+{% macro eur(v) -%}
+  {%- if v is not none and v != 0 -%}
+    {{ "{:,.2f}".format(v).replace(",", "X").replace(".", ",").replace("X", ".") }}
+  {%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+<style>
+  .rc-table { width: 100%; font-size: 0.85rem; }
+  .rc-table th { position: sticky; top: 0; background: #f8f9fa; z-index: 1; white-space: nowrap; }
+  .rc-num { text-align: right; white-space: nowrap; }
+  .rc-flag { cursor: help; margin-right: 0.2rem; }
+  .rc-total { font-weight: bold; border-top: 2px solid #333; background: #e9ecef; }
+</style>
+
+<div class="container-fluid mt-3">
+  <h4>Dettaglio costi &ndash;
+    {{ 'Fattura' if r.type == 'invoice' else ('Proforma' if r.type == 'proforma' else r.type) }}
+    n. {{ r.number }} del {{ r.date.strftime('%d/%m/%Y') if r.date else '' }}</h4>
+  <p class="mb-1">
+    <strong>Cliente:</strong> {{ r.customer_name or '' }} &nbsp;
+    <strong>Commessa:</strong> {{ r.order_id }} &ndash; {{ r.order_desc or '' }}
+  </p>
+  <p class="text-muted small mb-3">
+    Competenza {{ r.period_from.strftime('%d/%m/%Y') }} &rarr; {{ r.period_to.strftime('%d/%m/%Y') }}
+    {% if r.comp_missing %}(&#128197; non impostata: usato il periodo del report){% endif %}
+    &ndash; {{ lines|length }} righe di costo
+    &ndash; <a href="{{ url_for('report.revenue_costs_view', date1=start, date2=end) }}">torna al report</a>
+  </p>
+
+  <div class="table-responsive">
+  <table class="table table-sm table-striped table-bordered rc-table">
+    <thead>
+      <tr>
+        <th>Data</th>
+        <th>Tipo</th>
+        <th>Risorsa</th>
+        <th>Attività</th>
+        <th class="rc-num">Quantità</th>
+        <th class="rc-num">Tariffa</th>
+        <th class="rc-num">Importo</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for line in lines %}
+      <tr>
+        <td>{{ line.data.strftime('%d/%m/%Y') if line.data else '' }}</td>
+        <td>{{ {'ore_uomo': 'Ore uomo', 'ore_mezzo': 'Ore mezzo', 'km_mezzo': 'Km mezzo', 'materiale': 'Materiale'}[line.tipo] }}</td>
+        <td>{{ line.risorsa or '' }}</td>
+        <td>{{ line.attivita or '' }}</td>
+        <td class="rc-num">{% if line.tipo != 'materiale' %}{{ eur(line.qty) }}{% endif %}</td>
+        <td class="rc-num">{% if line.tipo != 'materiale' %}{{ eur(line.rate) if line.rate is not none else '?' }}{% endif %}</td>
+        <td class="rc-num">{{ eur(line.amount) }}</td>
+        <td>
+          {%- if line.amount is none %}<span class="rc-flag" title="{{ 'Costo materiale mancante' if line.tipo == 'materiale' else 'Tariffa mancante in anagrafica' }}">&#9888;</span>{% endif -%}
+          {%- if line.shared %}<span class="rc-flag" title="Costo abbinato anche ad altri ricavi della stessa commessa">&#8644;</span>{% endif -%}
+        </td>
+      </tr>
+    {% endfor %}
+      <tr class="rc-total">
+        <td colspan="6">TOTALE COSTI</td>
+        <td class="rc-num">{{ eur(total) }}</td>
+        <td></td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

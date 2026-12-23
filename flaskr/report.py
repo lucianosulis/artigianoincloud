@@ -342,7 +342,7 @@ def _rc_extract(d_start, d_end):
         ph = ', '.join(['%s'] * len(order_ids))
         query = f"""
             select 'ore_uomo' as tipo, COALESCE(t.order_id, a.p_order_id) as order_id, t.date as data,
-                CONCAT(p.surname, " ", p.name) as risorsa, a.title as attivita,
+                p.id as risorsa_id, CONCAT(p.surname, " ", p.name) as risorsa, a.title as attivita,
                 t.ore_lav as quantita, p.costo_orario as tariffa, NULL as costo
             from timesheet t
             inner join people p on p.id = t.people_id
@@ -350,7 +350,7 @@ def _rc_extract(d_start, d_end):
             where COALESCE(t.order_id, a.p_order_id) in ({ph}) and DATE(t.date) between %s and %s and t.ore_lav <> 0
             union all
             select 'ore_mezzo', COALESCE(u.order_id, a.p_order_id), u.date,
-                CONCAT_WS(" ", tl.brand, tl.model, tl.license_plate), a.title,
+                tl.id, CONCAT_WS(" ", tl.brand, tl.model, tl.license_plate), a.title,
                 u.ore_lav, tl.costo_orario, NULL
             from tool_usage u
             inner join tool tl on tl.id = u.tool_id
@@ -358,14 +358,14 @@ def _rc_extract(d_start, d_end):
             where COALESCE(u.order_id, a.p_order_id) in ({ph}) and DATE(u.date) between %s and %s and u.ore_lav <> 0
             union all
             select 'km_mezzo', COALESCE(u.order_id, a.p_order_id), u.date,
-                CONCAT_WS(" ", tl.brand, tl.model, tl.license_plate), a.title,
+                tl.id, CONCAT_WS(" ", tl.brand, tl.model, tl.license_plate), a.title,
                 u.km, tl.costo_km, NULL
             from tool_usage u
             inner join tool tl on tl.id = u.tool_id
             left join activity a on a.id = u.act_id
             where COALESCE(u.order_id, a.p_order_id) in ({ph}) and DATE(u.date) between %s and %s and u.km <> 0
             union all
-            select 'materiale', a.p_order_id, DATE(a.start), m.description, a.title,
+            select 'materiale', a.p_order_id, DATE(a.start), NULL, m.description, a.title,
                 NULL, NULL, m.cost
             from material_usage m
             inner join activity a on a.id = m.activity_id
@@ -397,7 +397,7 @@ def _rc_extract(d_start, d_end):
         else:
             amount = round(qty * rate, 2) if (qty is not None and rate is not None) else None
         line = {
-            'tipo': c['tipo'], 'data': c_date, 'risorsa': c['risorsa'],
+            'tipo': c['tipo'], 'data': c_date, 'risorsa_id': c['risorsa_id'], 'risorsa': c['risorsa'],
             'attivita': c['attivita'], 'qty': qty, 'rate': rate, 'amount': amount,
             'shared': len(matches) > 1,
         }
@@ -411,7 +411,8 @@ def _rc_extract(d_start, d_end):
 @bp.route('/report/revenue_costs', methods=['POST'])
 @login_required
 def revenue_costs():
-    """Report Excel Ricavi vs Costi (3 fogli: riepilogo, dettaglio costi, da riconciliare)."""
+    """Report Excel Ricavi vs Costi (4 fogli: riepilogo, dettaglio costi, senza commessa,
+    competenza ereditata)."""
     if g.role != "ADMIN" and g.role != "SEGRETERIA":
         flash('Non sei autorizzato a questa funzione.')
         return redirect(url_for("home.index"))
@@ -507,8 +508,19 @@ def revenue_costs():
         'Ricavo_netto': _num(r['amount_net']),
     } for r in unreconciled]
 
+    comp_inherited = [{
+        'Data': _to_date(r['date']),
+        'Numero': r['number'],
+        'Tipo': r['type'],
+        'Cliente': r['customer_name'],
+        'ID_Commessa': r['order_id'],
+        'Commessa': r['order_desc'],
+        'Ricavo_netto': _num(r['amount_net']),
+    } for r in revenues if r['comp_missing']]
+
     excel_file = generate_excel_multi(
-        [("Riepilogo", summary), ("Dettaglio costi", detail), ("Da riconciliare", to_reconcile)],
+        [("Riepilogo", summary), ("Dettaglio costi", detail), ("Senza commessa", to_reconcile),
+         ("Competenza ereditata", comp_inherited)],
         money_cols=REVENUE_COST_MONEY_COLS, pct_cols=REVENUE_COST_PCT_COLS)
     if not excel_file:
         flash("Nessun dato trovato")
@@ -538,6 +550,70 @@ def _rc_close_totals(t):
               'costo_materiali', 'costi', 'margine'):
         t[k] = round(t[k], 2)
     t['perc'] = (t['margine'] / t['ricavo']) if t['ricavo'] else None
+
+
+def _rc_group_cost_lines(cost_lines):
+    """Raggruppa le righe di costo di un ricavo per risorsa, senza distinzione di giorno:
+    una riga per persona, una per mezzo (ore + km), una per descrizione di materiale.
+    Ordine: persone, mezzi, materiali; dentro ogni categoria per nome."""
+    category = {'ore_uomo': 'persona', 'ore_mezzo': 'mezzo', 'km_mezzo': 'mezzo', 'materiale': 'materiale'}
+    groups = {}
+    for line in cost_lines:
+        cat = category[line['tipo']]
+        key = (cat, line['risorsa_id'] if line['risorsa_id'] is not None else line['risorsa'])
+        grp = groups.setdefault(key, {
+            'categoria': cat, 'risorsa': line['risorsa'], 'ore': 0.0, 'km': 0.0,
+            'amount': 0.0, 'righe': 0, 'giorni': set(), 'missing': False, 'shared': False})
+        grp['righe'] += 1
+        if line['data']:
+            grp['giorni'].add(line['data'])
+        if line['tipo'] in ('ore_uomo', 'ore_mezzo'):
+            grp['ore'] += line['qty'] or 0.0
+        elif line['tipo'] == 'km_mezzo':
+            grp['km'] += line['qty'] or 0.0
+        if line['amount'] is None:
+            grp['missing'] = True
+        else:
+            grp['amount'] += line['amount']
+        grp['shared'] = grp['shared'] or line['shared']
+    order = {'persona': 0, 'mezzo': 1, 'materiale': 2}
+    result = sorted(groups.values(), key=lambda g_: (order[g_['categoria']], (g_['risorsa'] or '').upper()))
+    for grp in result:
+        grp['ore'] = round(grp['ore'], 2)
+        grp['km'] = round(grp['km'], 2)
+        grp['amount'] = round(grp['amount'], 2)
+        grp['giorni'] = len(grp['giorni'])
+    return result
+
+
+@bp.route('/report/revenue_costs/detail', methods=['GET'])
+@login_required
+def revenue_costs_detail():
+    """Dettaglio giornaliero delle righe di costo abbinate a un ricavo nel report
+    Ricavi vs Costi. Richiede lo stesso range del report (date1/date2), perché da esso
+    dipendono la competenza ereditata e la condivisione dei costi tra ricavi."""
+    if g.role != "ADMIN" and g.role != "SEGRETERIA":
+        flash('Non sei autorizzato a questa funzione.')
+        return redirect(url_for("home.index"))
+    start = request.args.get('date1', '')
+    end = request.args.get('date2', '')
+    revenue_id = request.args.get('revenue_id', type=int)
+    d_start, d_end = _rc_parse_range(start, end)
+    if not d_start or revenue_id is None:
+        flash("Parametri non validi")
+        return redirect(url_for('report.revenue_costs_view'))
+    data = _rc_extract(d_start, d_end)
+    revenue = next((r for r in data['revenues'] if r['id'] == revenue_id), None)
+    if revenue is None:
+        flash("Ricavo non trovato nel periodo selezionato")
+        return redirect(url_for('report.revenue_costs_view', date1=start, date2=end))
+    total = round(sum(line['amount'] for line in revenue['cost_lines'] if line['amount'] is not None), 2)
+    # Stesso ordine dei gruppi della vista: persone, mezzi, materiali; poi risorsa e data
+    cat_order = {'ore_uomo': 0, 'ore_mezzo': 1, 'km_mezzo': 1, 'materiale': 2}
+    lines = sorted(revenue['cost_lines'], key=lambda l: (
+        cat_order[l['tipo']], (l['risorsa'] or '').upper(), l['data'] or d_start, l['tipo']))
+    return render_template('report/revenue_costs_detail.html', start=start, end=end,
+                           r=revenue, lines=lines, total=total)
 
 
 @bp.route('/report/revenue_costs/view', methods=['GET'])
@@ -592,6 +668,7 @@ def revenue_costs_view():
         t['margine'] = t['ricavo'] - t['costi']
         _rc_close_totals(t)
         r['totals'] = t
+        r['groups'] = _rc_group_cost_lines(r['cost_lines'])
 
         ckey = r['customer_id'] or r['customer_name'] or '?'
         cust = customers.setdefault(ckey, {'key': f"c{len(customers)}", 'name': r['customer_name'] or '(senza cliente)',
@@ -615,7 +692,8 @@ def revenue_costs_view():
 
     return render_template('report/revenue_costs.html', start=start, end=end,
                            customers=customer_list, grand=grand if revenues else None,
-                           unreconciled=unreconciled)
+                           unreconciled=unreconciled,
+                           comp_missing=[r for r in revenues if r['comp_missing']])
 
 @bp.route('/report/order', methods=['POST'])
 def order():
